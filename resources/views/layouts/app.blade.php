@@ -1,93 +1,125 @@
-<!doctype html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<!DOCTYPE html>
+<html lang="{{ session()->get('locale') ?? 'ar' }}" dir="{{ session()->get('locale') === 'en' ? 'ltr' : 'rtl' }}">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <!-- CSRF Token -->
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{{ config('app.name', 'BeerShop') }} - {{ session('locale') === 'en' ? 'Authentication' : 'تسجيل الدخول والتسجيل' }}</title>
+    
+    <link rel="icon" href="{{ asset('images/kkkkk.png') }}" type="image/png">
 
-    <title>{{ config('app.name', 'Laravel') }}</title>
+    <!-- CSS Frameworks & Icons -->
+    <link rel="stylesheet" href="{{ asset('css/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/all.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/design-system.css') }}">
 
-    <!-- Fonts -->
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.0/css/bootstrap.min.css" integrity="sha384-9aIt2nRpC12Uk9gS9baDl411NQApFmC26EwAOH8WgZl5MYYxFfc+NcPb1dKGj7Sk" crossorigin="anonymous">
-
-    <link href="{{ asset('css/app.css') }}" rel="stylesheet">
-<script src="{{ asset('js/app.js') }}" defer></script>
-    <link rel="dns-prefetch" href="//fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=Nunito" rel="stylesheet">
-
-    <!-- Scripts -->
-    @vite(['resources/sass/app.scss', 'resources/js/app.js'])
+    @stack('styles')
 </head>
 <body>
-    <div id="app">
-        <nav class="navbar navbar-expand-md navbar-light shadow-sm">
-            <div class="container">
-                <a class="navbar-brand" href="/">
-                    Beershop
-                </a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="{{ __('Toggle navigation') }}">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
+    <!-- Top Navigation Bar -->
+    <nav class="navbar navbar-expand-lg navbar-beershop">
+        <div class="container">
+            <!-- Brand Logo -->
+            <a class="navbar-brand" href="/">
+                <img src="{{ asset('images/kkkk.jpg') }}" alt="BeerShop Logo">
+                <span>Beer</span>Shop
+            </a>
 
-                <div class="collapse navbar-collapse" id="navbarSupportedContent">
-                    <!-- Left Side Of Navbar -->
-                    <ul class="navbar-nav me-auto">
+            <!-- Mobile Hamburger Toggle -->
+            <button class="navbar-toggler border-0 text-white" type="button" data-bs-toggle="collapse" data-bs-target="#beershopNavbar" aria-controls="beershopNavbar" aria-expanded="false" aria-label="Toggle navigation">
+                <i class="fa-solid fa-bars fa-lg text-warning"></i>
+            </button>
 
-                    </ul>
+            <!-- Navbar Links & Controls -->
+            <div class="collapse navbar-collapse" id="beershopNavbar">
+                <!-- Navigation Links -->
+                <ul class="navbar-nav ms-auto align-items-lg-center">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">
+                            <i class="fa-solid fa-house"></i>
+                            <span>{{ session('locale') === 'en' ? 'Home' : 'الرئيسية' }}</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/products">
+                            <i class="fa-solid fa-beer-mug-empty"></i>
+                            <span>{{ session('locale') === 'en' ? 'Catalog' : 'كافة المنتجات' }}</span>
+                        </a>
+                    </li>
 
-                    <!-- Right Side Of Navbar -->
-                    <ul class="navbar-nav ms-auto">
-                        <!-- Authentication Links -->
-                        @guest
-                            @if (Route::has('login'))
-                                <li class="nav-item">
-                                    <a class="nav-link" href="{{ route('login') }}">{{ __('Login') }}</a>
-                                </li>
-                            @endif
+                    <!-- Language Switcher -->
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="langDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fa-solid fa-globe"></i>
+                            <span>{{ session('locale') === 'en' ? 'English' : 'العربية' }}</span>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="langDropdown">
+                            <li><a class="dropdown-item" href="/lang/ar"><i class="fa-solid fa-check me-2 {{ session('locale') !== 'en' ? 'text-warning' : 'text-transparent' }}"></i> العربية (RTL)</a></li>
+                            <li><a class="dropdown-item" href="/lang/en"><i class="fa-solid fa-check me-2 {{ session('locale') === 'en' ? 'text-warning' : 'text-transparent' }}"></i> English (LTR)</a></li>
+                        </ul>
+                    </li>
 
-                            @if (Route::has('register'))
-                                <li class="nav-item">
-                                    <a class="nav-link" href="{{ route('register') }}">{{ __('Register') }}</a>
-                                </li>
-                            @endif
-                        @else
-                            <li class="nav-item dropdown">
-                                <a id="navbarDropdown" class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false" v-pre>
-                                    {{ Auth::user()->name }}
+                    @guest
+                        @if (Route::has('login'))
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ route('login') }}">
+                                    <i class="fa-solid fa-right-to-bracket"></i>
+                                    <span>{{ session('locale') === 'en' ? 'Sign In' : 'تسجيل الدخول' }}</span>
                                 </a>
-
-                                <div class="dropdown-menu dropdown-menu-end" aria-labelledby="navbarDropdown">
-                                    <a class="dropdown-item" href="{{ route('logout') }}"
-                                       onclick="event.preventDefault();
-                                                     document.getElementById('logout-form').submit();">
-                                        {{ __('Logout') }}
-                                    </a>
-
-                                    <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
-                                        @csrf
-                                    </form>
-                                </div>
                             </li>
-                        @endguest
-                    </ul>
-                </div>
+                        @endif
+                        @if (Route::has('register'))
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ route('register') }}">
+                                    <i class="fa-solid fa-user-plus"></i>
+                                    <span>{{ session('locale') === 'en' ? 'Register' : 'إنشاء حساب' }}</span>
+                                </a>
+                            </li>
+                        @endif
+                    @else
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" id="userMenuDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fa-solid fa-circle-user text-warning"></i>
+                                <span>{{ Auth::user()->name }}</span>
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="userMenuDropdown">
+                                <li>
+                                    <a class="dropdown-item" href="{{ route('logout') }}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
+                                        <i class="fa-solid fa-arrow-right-from-bracket me-2 text-danger"></i>
+                                        {{ session('locale') === 'en' ? 'Logout' : 'تسجيل الخروج' }}
+                                    </a>
+                                </li>
+                            </ul>
+                            <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+                                @csrf
+                            </form>
+                        </li>
+                    @endguest
+                </ul>
             </div>
-        </nav>
+        </div>
+    </nav>
 
-        <main class="py-4">
+    <!-- Main Content Area -->
+    <main class="main-content-wrapper py-5">
+        <div class="container">
             @yield('login')
-        </main>
-    </div>
-    <style>
-        nav {
-            background-color: #0e0021;
-            /* color: white; */
-        }
-        a {
-            color: white;
-        }
-    </style>
+            @yield('content')
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="beershop-footer mt-auto">
+        <div class="container">
+            <div class="beershop-footer-bottom">
+                <p class="mb-0">&copy; {{ date('Y') }} BeerShop. {{ session('locale') === 'en' ? 'All rights reserved.' : 'جميع الحقوق محفوظة.' }}</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Bootstrap 5 JS Bundle -->
+    <script src="{{ asset('js/bootstrap.bundle.min.js') }}"></script>
+    @stack('scripts')
 </body>
 </html>

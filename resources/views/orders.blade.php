@@ -1,106 +1,125 @@
 @extends('layouts.master')
+
 @section('content')
-    <div class="container userorders" >
-        <table style="{{session()->get('locale') === 'en' ? '' : 'direction: rtl;' }}">
-            <thead {{ $count = ($userorders->currentPage() - 1) * $userorders->perPage() + 1 }}>
-                <tr>
-                    <th>#</th>
-                    <th>{{ __('string.myorder1') }}</th>
-                    <th>{{ __('string.myorder2') }}</th>
-                    <th>{{ __('string.myorder3') }}</th>
-                    <th>{{ __('string.myorder4') }}</th>
-                    <th>{{ __('string.myorder5') }}</th>
-                    <th>{{ __('string.myorder6') }}</th>
-                    <th>{{ __('string.myorder7') }}</th>
-                    <th>{{ __('string.myorder8') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (count($userorders) === 0)
-                <tr>
-                    <td colspan="9" style="font-size: 14px">
-                        {{ __('string.myorder9') }}
-                    </td>
-                </tr>
-                @else
-                @foreach ($userorders as $item)
-                <tr>
-                    <td>#{{ $count }}</td>
-                    <td>{{ $item->name }}</td>
-                    <td>{{ $item->email }}</td>
-                    <td>{{ $item->address }}</td>
-                    <td>{{ $item->phone }}</td>
-                    <td>{{ $item->total }}</td>
-                    <td>
-                        <p>
-                            @if ($item->status == 0)
-                            with seller
-                            @endif
-                            @if ($item->status == 1)
-                            with driver corporation
-                            @endif
-                            @if ($item->status == 2)
-                            with costemer
-                            @endif
-                            @if ($item->status == 3)
-                            orderfinished
-                            @endif
-                        </p>
-                    </td>
-                    <td>
-                        @if ($item->status == 0)
-                        <a style="color:white; font-size: 14px; padding: 4px 10px; background-color:darkblue; border-radius:5px;text-decoration:none;"
-                        {{-- href="/sconfirm/{{ $item->id }}">seller-confirm</a> --}} @endif
-                        @if ($item->status == 1) {{-- <a style="color:white; font-size: 14px; padding: 4px 10px; background-color:darkblue; border-radius:5px;text-decoration:none;" href="/driverconfirm/{{$item->id}}">confirm-driver-order</a> --}} @endif
-                        @if ($item->status == 2) <a style="color:white; font-size: 14px; padding: 4px 10px; background-color:darkblue; border-radius:5px;text-decoration:none;" href="/costemerconfirm/{{ $item->id }}">costumer-confirm</a> @endif
-                        @if ($item->status == 3) {{-- <a style="color:white; font-size: 14px; padding: 4px 10px; background-color:darkblue; border-radius:5px;text-decoration:none;" href="/costemerconfirm/{{$item->id}}">finishorder</a> --}} @endif
-                    </td>
-                    <td>
-                        @foreach ($orderps as $it)
-                        @if ($it->order_id == $item->id)
-                        <p style="margin-bottom:4px; margin-top:2px; font-size: 13px; padding: 0px 5px; background-color:rgb(110 110 110 / 36%);">
-                            #seller:{{ $it->seller->name }}
-                        </p>
-                        @foreach ($orderds as $value)
-                        @if ($it->id == $value->orderpart_id)
-                        <p style=" margin-bottom:2px; font-size: 11px; padding: 4px 14px; background-color: bisque;">
-                            N:{{ $value->product->name }}, Q:{{ $value->quantity }},
-                            P:{{ $value->price }}
-                        </p>
-                        @endif
-                        @endforeach
-                        @endif
-                        @endforeach
-                    </td>
-                </tr {{ $count++ }}>
-                @endforeach
-                @endif
-            </tbody>
-        </table>
-    </div>
-    <div class="links">
-        {{ $userorders->links() }}
+<div class="container py-4">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+        <div>
+            <h1 class="h2 fw-bold text-dark mb-0">
+                <i class="fa-solid fa-receipt text-warning me-2"></i>
+                {{ session('locale') === 'en' ? 'My Order History' : 'سجل طلباتي' }}
+            </h1>
+            <p class="text-muted small mt-1 mb-0">
+                {{ session('locale') === 'en' ? 'Track your active and previous orders' : 'متابعة حالة الطلبات الحالية والمكتملة' }}
+            </p>
+        </div>
+        <a href="/products" class="btn btn-sm btn-beer-secondary">
+            <i class="fa-solid fa-bag-shopping me-1"></i>
+            {{ session('locale') === 'en' ? 'Shop More' : 'تسوق المزيد' }}
+        </a>
     </div>
 
-    <style>
-        th,
-        td {
-            padding-left: 10px;
-            border-right: 1px solid #eee;
-            border-left: 1px solid #eee;
-        }
-
-        td {
-            background-color: white;
-        }
-
-        tr {
-            border: 2px solid #898989;
-        }
-
-        th:first-of-type,
-        td:first-of-type {
-            padding-left: 0;
-        }
-    </style>
+    <!-- Orders Card & Table -->
+    <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col" style="width: 50px;">#</th>
+                        <th scope="col">{{ __('string.myorder1') }}</th>
+                        <th scope="col">{{ __('string.myorder2') }}</th>
+                        <th scope="col">{{ __('string.myorder3') }}</th>
+                        <th scope="col">{{ __('string.myorder4') }}</th>
+                        <th scope="col">{{ __('string.myorder5') }}</th>
+                        <th scope="col">{{ __('string.myorder6') }}</th>
+                        <th scope="col">{{ __('string.myorder7') }}</th>
+                        <th scope="col">{{ __('string.myorder8') }}</th>
+                    </tr>
+                </thead>
+                <tbody @php $count = ($userorders->currentPage() - 1) * $userorders->perPage() + 1; @endphp>
+                    @if (count($userorders) === 0)
+                        <tr>
+                            <td colspan="9" class="text-center py-5 text-muted">
+                                <i class="fa-solid fa-inbox fa-3x mb-3 text-warning opacity-50 d-block"></i>
+                                <span class="fs-6 fw-bold">{{ __('string.myorder9') }}</span>
+                            </td>
+                        </tr>
+                    @else
+                        @foreach ($userorders as $item)
+                            <tr>
+                                <td class="fw-bold text-muted">#{{ $count }}</td>
+                                <td class="fw-semibold">{{ $item->name }}</td>
+                                <td class="small text-muted">{{ $item->email }}</td>
+                                <td class="small">{{ $item->address }}</td>
+                                <td class="small font-monospace">{{ $item->phone }}</td>
+                                <td class="fw-bold text-warning-emphasis" style="color: var(--bs-primary-beer) !important;">
+                                    ${{ number_format($item->total, 2) }}
+                                </td>
+                                <td>
+                                    @if ($item->status == 0)
+                                        <span class="badge-order-status badge-status-pending">
+                                            <i class="fa-solid fa-clock me-1"></i> With Seller
+                                        </span>
+                                    @elseif ($item->status == 1)
+                                        <span class="badge-order-status badge-status-processing">
+                                            <i class="fa-solid fa-truck me-1"></i> With Delivery Corp
+                                        </span>
+                                    @elseif ($item->status == 2)
+                                        <span class="badge-order-status badge-status-processing">
+                                            <i class="fa-solid fa-person-walking-luggage me-1"></i> With Customer
+                                        </span>
+                                    @elseif ($item->status == 3)
+                                        <span class="badge-order-status badge-status-completed">
+                                            <i class="fa-solid fa-circle-check me-1"></i> Order Finished
+                                        </span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if ($item->status == 2)
+                                        <a href="/costemerconfirm/{{ $item->id }}" class="btn btn-sm btn-beer-primary">
+                                            <i class="fa-solid fa-circle-check me-1"></i>
+                                            Confirm Receipt
+                                        </a>
+                                    @else
+                                        <span class="text-muted small">&mdash;</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-column gap-2" style="min-width: 220px;">
+                                        @foreach ($orderps as $it)
+                                            @if ($it->order_id == $item->id)
+                                                <div class="p-2 rounded bg-light border">
+                                                    <div class="small fw-bold text-dark mb-1">
+                                                        <i class="fa-solid fa-store me-1 text-warning"></i>
+                                                        Seller: {{ $it->seller->name ?? 'Merchant' }}
+                                                    </div>
+                                                    @foreach ($orderds as $value)
+                                                        @if ($it->id == $value->orderpart_id)
+                                                            <div class="small text-muted d-flex justify-content-between border-top pt-1 mt-1">
+                                                                <span class="text-truncate" style="max-width: 130px;">
+                                                                    {{ $value->product->name ?? 'Product' }}
+                                                                </span>
+                                                                <span>x{{ $value->quantity }} (${{ number_format($value->price, 2) }})</span>
+                                                            </div>
+                                                        @endif
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                </td>
+                            </tr>
+                            @php $count++; @endphp
+                        @endforeach
+                    @endif
+                </tbody>
+            </table>
+        </div>
+        @if ($userorders->hasPages())
+            <div class="card-footer bg-white p-3 d-flex justify-content-center">
+                {{ $userorders->links() }}
+            </div>
+        @endif
+    </div>
+</div>
 @endsection

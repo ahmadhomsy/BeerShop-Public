@@ -8,4 +8,25 @@ use Illuminate\Database\Eloquent\Model;
 class Order extends Model
 {
     use HasFactory;
+
+    protected $fillable = [
+        'name',
+        'email',
+        'address',
+        'phone',
+        'note',
+        'user_id',
+        'total',
+        'status',
+    ];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function orderParts()
+    {
+        return $this->hasMany(OrderPart::class);
+    }
 }

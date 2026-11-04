@@ -1,146 +1,215 @@
 @extends('layouts.master')
+
 @section('content')
-    <!-- single product -->
-    <div class="sing-prod single-product mb-50 "
-        style="position:relative; background-color: slategray; padding-top: 100px; padding-bottom: 80px;">
-        <div class="container">
-            <div class="row" style="{{session()->get('locale') === 'en' ? 'direction: ltr;' : 'direction: rtl;'}}">
-                <div class="col-md-5">
-                    <div class="single-product-img">
-                        <img src="{{ asset($product->imgpath) }}" alt="" style="width: 300px; height:350px;">
-                    </div>
+<div class="container py-4">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none"><i class="fa-solid fa-house"></i> {{ session('locale') === 'en' ? 'Home' : 'الرئيسية' }}</a></li>
+            <li class="breadcrumb-item"><a href="/products" class="text-decoration-none">{{ session('locale') === 'en' ? 'Catalog' : 'المنتجات' }}</a></li>
+            <li class="breadcrumb-item active text-truncate" aria-current="page" style="max-width: 250px;">
+                {{ session()->get('locale') === 'en' ? $product->name : $product->namear }}
+            </li>
+        </ol>
+    </nav>
+
+    <!-- Single Product Detail Card -->
+    <div class="single-product-container">
+        <div class="row g-4 align-items-center">
+            <!-- Left: Gallery Section -->
+            <div class="col-lg-5 col-md-6">
+                <div class="product-gallery-main">
+                    <img id="mainProductImg" src="{{ asset(ltrim($product->imgpath, '/')) }}" alt="{{ $product->name }}" class="img-fluid">
                 </div>
-                <div class="col-md-7">
-                    <div class="single-product-content">
-                        <h3>{{session()->get('locale') === 'en' ? $product->name : $product->namear }}</h3>
-                        <p class="single-product-pricing"><span>{{ __('string.prod1') }}: {{ $product->quantity }}</span>
-                            {{ $product->price }}</p>
-                        <p>{{ $product->description }}</p>
-                        <div class="single-product-form">
-                            <form id="addcartq" action="/addcartq" method="POST">
-                                @csrf
-                                <input type="number" name="quantity" placeholder="0" value="1">
-                                <input type="hidden" name="productid" value="{{ $product->id }}">
-                            </form>
-                            <a style="{{session()->get('locale') === 'en' ? 'right: 12px;' : 'left: 12px;right: unset;'}}" onClick="event.preventDefault(); document.getElementById('addcartq').submit();"
-                                class="cart-btn"><i class="fas fa-shopping-cart"></i> {{ __('string.showproduct3') }}</a>
-                            @foreach ($allcategories as $item)
-                                @if ($item->id === $product->category_id)
-                                    <p><strong>{{ __('string.prod2') }}: </strong>{{session()->get('locale') === 'en' ? $item->name : $item->namear }},
-                                        @foreach ($allsecondcategories as $val)
-                                            @if ($product->second_category_id === $val->id)
-                                                {{session()->get('locale') === 'en' ? $val->name : $val->namear }}
-                                    </p>
+
+                @if (isset($productimgs) && count($productimgs) > 0)
+                    <div class="product-gallery-thumbs justify-content-center">
+                        <button type="button" class="product-thumb-btn active" onclick="switchProductImg(this, '{{ asset(ltrim($product->imgpath, '/')) }}')">
+                            <img src="{{ asset(ltrim($product->imgpath, '/')) }}" alt="Main View">
+                        </button>
+                        @foreach ($productimgs as $img)
+                            <button type="button" class="product-thumb-btn" onclick="switchProductImg(this, '{{ asset(ltrim($img->imgpath, '/')) }}')">
+                                <img src="{{ asset(ltrim($img->imgpath, '/')) }}" alt="Thumbnail">
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <!-- Right: Product Info & Actions -->
+            <div class="col-lg-7 col-md-6">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="badge-stock">
+                        <i class="fa-solid fa-circle-check"></i>
+                        {{ __('string.prod1') }}: {{ session('locale') === 'en' ? 'In Stock' : 'متوفر' }}
+                    </span>
+
+                    @foreach ($allcategories as $item)
+                        @if ($item->id === $product->category_id)
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-1">
+                                <i class="fa-solid fa-layer-group me-1"></i>
+                                {{ session()->get('locale') === 'en' ? $item->name : $item->namear }}
+                            </span>
+                            @foreach ($allsecondcategories as $val)
+                                @if ($product->second_category_id === $val->id)
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis px-2 py-1">
+                                        {{ session()->get('locale') === 'en' ? $val->name : $val->namear }}
+                                    </span>
                                 @endif
                             @endforeach
-                            @endif
-                            @endforeach
+                        @endif
+                    @endforeach
+                </div>
+
+                <h1 class="fw-bold text-dark mb-2 fs-2">
+                    {{ session()->get('locale') === 'en' ? $product->name : $product->namear }}
+                </h1>
+
+                <div class="d-flex align-items-baseline gap-2 mb-3">
+                    <span class="fs-2 fw-extrabold text-warning-emphasis" style="color: var(--bs-primary-beer) !important;">
+                        ${{ number_format($product->price, 2) }}
+                    </span>
+                    <span class="text-muted small">/ {{ session('locale') === 'en' ? 'unit' : 'قطعة' }}</span>
+                </div>
+
+                <p class="text-muted mb-4 fs-6 lh-base">
+                    {{ $product->description }}
+                </p>
+
+                <!-- Add to Cart Form (preserving exact form id, action, input names) -->
+                <form id="addcartq" action="/addcartq" method="POST" class="mb-4">
+                    @csrf
+                    <input type="hidden" name="productid" value="{{ $product->id }}">
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <div style="width: 120px;">
+                            <label class="form-label small fw-bold text-muted mb-1">{{ session('locale') === 'en' ? 'Quantity' : 'الكمية' }}</label>
+                            <input type="number" name="quantity" class="form-control text-center fw-bold" value="1" min="1" max="99" required>
                         </div>
-                        <h4>{{ __('string.prod3') }}:</h4>
-                        <ul class="product-share">
-                            <li><a href=""><i class="fab fa-facebook-f"></i></a></li>
-                            <li><a href=""><i class="fab fa-twitter"></i></a></li>
-                            <li><a href=""><i class="fab fa-google-plus-g"></i></a></li>
-                            <li><a href=""><i class="fab fa-linkedin"></i></a></li>
-                        </ul>
+                        <div class="align-self-end flex-grow-1" style="min-width: 200px;">
+                            <button type="submit" class="btn btn-beer-primary w-100 py-2">
+                                <i class="fa-solid fa-cart-plus me-2"></i>
+                                {{ __('string.showproduct3') }}
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- Social Share -->
+                <div class="pt-3 border-top d-flex align-items-center gap-3">
+                    <span class="fw-bold text-muted small">{{ __('string.prod3') }}:</span>
+                    <div class="d-flex gap-2">
+                        <a href="#" class="btn btn-sm btn-outline-secondary rounded-circle" style="width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"><i class="fab fa-facebook-f"></i></a>
+                        <a href="#" class="btn btn-sm btn-outline-secondary rounded-circle" style="width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"><i class="fab fa-twitter"></i></a>
+                        <a href="#" class="btn btn-sm btn-outline-secondary rounded-circle" style="width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"><i class="fab fa-whatsapp"></i></a>
                     </div>
                 </div>
             </div>
         </div>
     </div>
-    <!-- end single product -->
-    <div class="container">
-<div class="sl">
-    <div class="imgsslider">
-        @foreach ($productimgs as $img)
-            <img class="sliderimg" src="{{ asset($img->imgpath) }}" alt="Image">
-        @endforeach
-    </div>
 
-    <div class="slider-controls">
-        <button class="btn-sliderp btn" onclick="changeSlide(-1)">{{ __('string.prod4') }}</button>
-        <button class="btn-slidern btn" onclick="changeSlide(1)">{{ __('string.prod5') }}</button>
-    </div>
-</div>
-</div>
-
-    <p class="same1ProductSectionP" class="head">{{ __('string.prod6') }}</p>
-    <div class="same1ProductSection">
-        <div class="container">
-            <div class="box-cont">
+    <!-- Related Products: Same Subcategory -->
+    @if (isset($productsecondcat) && count($productsecondcat) > 0)
+        <section class="mb-5">
+            <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-2">
+                <h3 class="fw-bold fs-4 mb-0 text-dark">
+                    <i class="fa-solid fa-sparkles text-warning me-2"></i>
+                    {{ __('string.prod6') }}
+                </h3>
+            </div>
+            <div class="row g-4">
                 @foreach ($productsecondcat as $item)
-                    <div class="box">
-                        <img src="{{ $item->imgpath }}" alt="imgpath">
-                        <p>{{session()->get('locale') === 'en' ? $item->name : $item->namear }}</p>
-                        <h2>{{ $item->price }}$</h2>
-                        <a class="showbutton" href="/showproduct/{{ $item->id }}">{{ __('string.showproduct4') }}</a>
+                    <div class="col-xl-3 col-lg-4 col-md-6 col-sm-6 col-12">
+                        <div class="beer-card">
+                            <a href="/showproduct/{{ $item->id }}" class="beer-card-img-wrap d-block">
+                                <img src="{{ asset(ltrim($item->imgpath, '/')) }}" alt="{{ $item->name }}" loading="lazy">
+                            </a>
+                            <div class="beer-card-body">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="badge-stock">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        {{ session('locale') === 'en' ? 'In Stock' : 'متوفر' }}
+                                    </span>
+                                    <span class="beer-card-price mb-0">${{ number_format($item->price, 2) }}</span>
+                                </div>
+                                <h4 class="beer-card-title text-truncate">
+                                    <a href="/showproduct/{{ $item->id }}" class="text-dark text-decoration-none">
+                                        {{ session()->get('locale') === 'en' ? $item->name : $item->namear }}
+                                    </a>
+                                </h4>
+                                <div class="mt-auto pt-3 border-top d-flex gap-2">
+                                    <a href="/addcart/{{ $item->id }}" class="btn btn-beer-primary flex-grow-1 btn-sm">
+                                        <i class="fa-solid fa-cart-plus me-1"></i>
+                                        {{ __('string.showproduct3') }}
+                                    </a>
+                                    <a href="/showproduct/{{ $item->id }}" class="btn btn-beer-secondary btn-sm px-3" title="Details">
+                                        <i class="fa-solid fa-eye"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 @endforeach
             </div>
-        </div>
-    </div>
+        </section>
+    @endif
 
-    <p class="same2ProductSectionP">{{ __('string.prod6') }}</p>
-    <div class="same2ProductSection">
-        <div class="container">
-            <div class="box-cont">
+    <!-- Related Products: Same Main Category -->
+    @if (isset($productcat) && count($productcat) > 0)
+        <section class="mb-5">
+            <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-2">
+                <h3 class="fw-bold fs-4 mb-0 text-dark">
+                    <i class="fa-solid fa-layer-group text-warning me-2"></i>
+                    {{ __('string.prod6') }}
+                </h3>
+            </div>
+            <div class="row g-4">
                 @foreach ($productcat as $item)
-                    <div class="box">
-                        <img src="{{ $item->imgpath }}" alt="imgpath">
-                        <p>{{session()->get('locale') === 'en' ? $item->name : $item->namear }}</p>
-                        <h2>{{ $item->price }}$</h2>
-                        <a class="showbutton" href="/showproduct/{{ $item->id }}">{{ __('string.showproduct4') }}</a>
+                    <div class="col-xl-3 col-lg-4 col-md-6 col-sm-6 col-12">
+                        <div class="beer-card">
+                            <a href="/showproduct/{{ $item->id }}" class="beer-card-img-wrap d-block">
+                                <img src="{{ asset(ltrim($item->imgpath, '/')) }}" alt="{{ $item->name }}" loading="lazy">
+                            </a>
+                            <div class="beer-card-body">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="badge-stock">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        {{ session('locale') === 'en' ? 'In Stock' : 'متوفر' }}
+                                    </span>
+                                    <span class="beer-card-price mb-0">${{ number_format($item->price, 2) }}</span>
+                                </div>
+                                <h4 class="beer-card-title text-truncate">
+                                    <a href="/showproduct/{{ $item->id }}" class="text-dark text-decoration-none">
+                                        {{ session()->get('locale') === 'en' ? $item->name : $item->namear }}
+                                    </a>
+                                </h4>
+                                <div class="mt-auto pt-3 border-top d-flex gap-2">
+                                    <a href="/addcart/{{ $item->id }}" class="btn btn-beer-primary flex-grow-1 btn-sm">
+                                        <i class="fa-solid fa-cart-plus me-1"></i>
+                                        {{ __('string.showproduct3') }}
+                                    </a>
+                                    <a href="/showproduct/{{ $item->id }}" class="btn btn-beer-secondary btn-sm px-3" title="Details">
+                                        <i class="fa-solid fa-eye"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 @endforeach
             </div>
-        </div>
-    </div>
+        </section>
+    @endif
+</div>
 
-    <script>
-        // let slides = document.querySelectorAll('.sliderimg');
-let nbtn = document.querySelector('.btn-slidern');
-let pbtn = document.querySelector('.btn-sliderp');
-
-let currentSlide = 0;
-function changeSlide(direction) {
-    const slides = document.querySelector('.imgsslider');
-    const totalSlides = slides.children.length;
-    currentSlide = (currentSlide + direction + totalSlides) % totalSlides;
-    // slides.style.transform = `translateX(-${currentSlide * 100}%)`;
-    slides.style.transform = `translateX(-${currentSlide * 450}px)`;
-
+<script>
+function switchProductImg(btn, src) {
+    const mainImg = document.getElementById('mainProductImg');
+    if (mainImg) {
+        mainImg.src = src;
+    }
+    document.querySelectorAll('.product-thumb-btn').forEach(b => b.classList.remove('active'));
+    if (btn) {
+        btn.classList.add('active');
+    }
 }
-
-// function removeall() {
-//     slides[0].classList.remove('active');
-//     slides[1].classList.remove('active');
-//     slides[2].classList.remove('active');
-// };
-
-// nbtn.addEventListener('click', () => {
-//     if (slides[0].classList.contains('active')) {
-//         removeall();
-//         slides[1].classList.add('active');
-//     }
-//     if (slides[1].classList.contains('active')) {
-//     removeall();
-//     slides[2].classList.add('active');
-//     }
-// });
-
-// pbtn.addEventListener('click', () => {
-//     if (slides[2].classList.contains('active')) {
-//         removeall();
-//         slides[1].classList.add('active');
-//     }
-//     if (slides[1].classList.contains('active')) {
-//     removeall();
-//     slides[0].classList.add('active');
-//     }
-// });
-// slides[1].classList.add('active');
-
-
-    </script>
-
+</script>
 @endsection

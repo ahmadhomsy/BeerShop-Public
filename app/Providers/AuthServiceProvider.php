@@ -13,7 +13,7 @@ class AuthServiceProvider extends ServiceProvider
      * @var array<class-string, class-string>
      */
     protected $policies = [
-        //
+        \App\Models\Order::class => \App\Modules\Orders\Policies\OrderPolicy::class,
     ];
 
     /**

@@ -1,193 +1,170 @@
 @extends('layouts.master')
+
 @section('content')
-    {{-- <div class="cart">
-  <div class="container">
-    <div class="headbox">
-      <h3>Shopping Cart</h3>
-      <p>the price:</p>
-    </div>
-    <div class="cartbox">
-      <div class="box-cont">
-        <div class="box">
-          <a class="delete" href="#">x</a>
-          <a href="#" class="imgcont"><img src="/images/shoes.jpg" alt=""></a>
-          <a href="#" class="pcont"><p>shoes for child</p></a>
-          <p class="text">Lorem ipsum it. At placeat laborum sequi ducimus perspiciatis, similique provident volupta</p>
-          <h2>30 SAR</h2>
-          <label for="num">Q:</label>
-          <select name="q" id="num">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="4">4</option>
-              <option value="5">5</option>
-          </select>
+<div class="container py-4">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+        <div>
+            <h1 class="h2 fw-bold text-dark mb-0">
+                <i class="fa-solid fa-cart-shopping text-warning me-2"></i>
+                {{ session('locale') === 'en' ? 'Shopping Cart' : 'سلة المشتريات' }}
+            </h1>
+            <p class="text-muted small mt-1 mb-0">
+                {{ session('locale') === 'en' ? 'Review your selected items and proceed to checkout' : 'راجع المنتجات المحددة وتابع لإتمام الطلب' }}
+            </p>
         </div>
-        <div class="box">
-          <a class="delete" href="#">x</a>
-          <a href="#" class="imgcont"><img src="/images/shoes.jpg" alt=""></a>
-          <a href="#" class="pcont"><p>shoes for child</p></a>
-          <p class="text">Lorem ipsum it. At placeat laborum sequi ducimus perspiciatis, similique provident volupta</p>
-          <h2>30 SAR</h2>
-          <label for="num">Q:</label>
-          <select name="q" id="num">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="4">4</option>
-              <option value="5">5</option>
-          </select>
+        <a href="/products" class="btn btn-sm btn-beer-secondary">
+            <i class="fa-solid fa-arrow-left me-1"></i>
+            {{ session('locale') === 'en' ? 'Continue Shopping' : 'متابعة التسوق' }}
+        </a>
+    </div>
+
+    <!-- Flash message from session -->
+    @if (session('message'))
+        <div class="alert alert-beer alert-beer-danger mb-4">
+            <i class="fa-solid fa-circle-exclamation fa-lg"></i>
+            <div>{{ session('message') }}</div>
         </div>
+    @endif
 
+    @if (!empty($mess))
+        <div class="alert alert-beer alert-beer-danger mb-4">
+            <i class="fa-solid fa-circle-exclamation fa-lg"></i>
+            <div>{{ $mess }}</div>
+        </div>
+    @endif
 
-      </div>
-    </div>
-    <div class="footbox">
-      <p>Subtotal (<span class="totalItems">1</span> item): AED <span class="totalMoney">11.10</span></p>
-      <button class="buyButton">process to buy</button>
-    </div>
-  </div>
-</div> --}}
-
-    <!-- cart -->
-    <div class="cart-section mt-150 mb-150">
-        <div class="container">
-            <div class="cart-table-wrap">
-                @if ($mess !== '')
-                <p>{{$mess}}</p>
-                @endif
-                <table class="cart-table cart">
-                    <thead class="cart-table-head">
-                        <tr class="table-head-row">
-                            <th class="product-remove"></th>
-                            <th class="product-image">{{ __('string.cart1') }}</th>
-                            <th class="product-name">{{ __('string.cart2') }}</th>
-                            <th class="product-price">{{ __('string.cart3') }}</th>
-                            <th class="product-quantity">{{ __('string.cart4') }}</th>
-                            <th class="product-total">{{ __('string.cart5') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($usercart as $item)
-                            <tr class="table-body-row">
-                                <td class="product-remove"><a href="/deletecart/{{ $item->product->id }}"><i
-                                            class="far fa-window-close"></i></a></td>
-                                <td class="product-image"><img src="{{ asset($item->product->imgpath) }}" alt="imgpath">
-                                </td>
-                                <td class="product-name">{{ $item->product->name }}</td>
-                                <td class="product-price">${{ $item->product->price }}</td>
-                                <td class="product-quantity"><a class="minus"
-                                        href="/deleteonecart/{{ $item->product->id }}">-</a> {{ $item->quantity }}
-                                    <a class="plus" href="/addcart/{{ $item->product->id }}">+</a>
-                                </td>
-                                <td class="product-total">{{ $item->product->price * $item->quantity }}</td>
-                            </tr>
-                        @endforeach
-                        <tr class="totaltr f">
-                            <td class="totalftd" colspan="2"><strong>{{ __('string.cart6') }}: </strong></td>
-                            <td class="totalltd" colspan="4">${{ $total }}</td>
-                        </tr>
-                        <tr class="totaltr">
-                            <td class="totalftd" colspan="2"><strong>{{ __('string.cart7') }}: </strong></td>
-                            <td class="totalltd" colspan="4">$15</td>
-                        </tr>
-                        <tr class="totaltr" >
-                            <td class="totalftd" colspan="2"><strong>{{ __('string.cart5') }}: </strong></td>
-                            <td class="totalltd" colspan="4">@if ($total == 0)
-                                0
-                                @else
-                                ${{ $total + 15 }}
-                                @endif
-                                </td>
-                        </tr>
-                    </tbody>
-                </table>
-                <div class="cart-buttons">
-                    <a href="/clearallcart" class="boxed-btn">{{__('string.cart8') }}</a>
-                    <a href="/checkout" class="boxed-btn black">{{ __('string.cart9') }}</a>
-                    @if (session('message'))
-    <div class="alert alert-warning">
-        {{ session('message') }}
-    </div>
-@endif
-                </div>
+    @if (count($usercart) === 0)
+        <div class="card p-5 text-center border-0 shadow-sm rounded-4 my-4">
+            <div class="mb-3 text-warning">
+                <i class="fa-solid fa-cart-arrow-down fa-4x opacity-50"></i>
             </div>
-
-            {{-- <div class="total-section">
-                <table class="total-table">
-                    <thead class="total-table-head">
-                        <tr class="table-total-row">
-                            <th>Total</th>
-                            <th>Price</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr class="total-data">
-                            <td><strong>Subtotal: </strong></td>
-                            <td>${{ $total }}</td>
-                        </tr>
-                        <tr class="total-data">
-                            <td><strong>Shipping: </strong></td>
-                            <td>$15</td>
-                        </tr>
-                        <tr class="total-data">
-                            <td><strong>Total: </strong></td>
-                            <td>@if ($total == 0)
-                                0
-                                @else
-                                ${{ $total + 15 }}
-                                @endif
-                                </td>
-                        </tr>
-                    </tbody>
-                </table>
-                <div class="cart-buttons">
-                    <a href="/clearallcart" class="boxed-btn">clear Cart</a>
-                    <a href="/checkout" class="boxed-btn black">Check Out</a>
-                </div>
-            </div> --}}
-
-            {{-- <div class="coupon-section">
-                <h3>Apply Coupon</h3>
-                <div class="coupon-form-wrap">
-                    <form action="index.html">
-                        <p class="acoupon"><input type="text" placeholder="Coupon"></p>
-                        <p><input class="coupon" type="submit" value="Apply"></p>
-                    </form>
-                </div>
-            </div> --}}
+            <h3 class="fw-bold mb-2">{{ session('locale') === 'en' ? 'Your cart is empty' : 'سلة التسوق فارغة' }}</h3>
+            <p class="text-muted mb-4">{{ session('locale') === 'en' ? 'Explore our catalog to discover fine drinks and craft items.' : 'استكشف متجرنا وتصفح أفضل المشروبات والمنتجات المتنوعة.' }}</p>
+            <div>
+                <a href="/products" class="btn btn-beer-primary px-4 py-2">
+                    <i class="fa-solid fa-bag-shopping me-1"></i> {{ session('locale') === 'en' ? 'Start Shopping' : 'ابدأ التسوق الآن' }}
+                </a>
+            </div>
         </div>
-    </div>
-    <!-- end cart -->
-
-    <p class="same1ProductSectionP" class="head">{{ __('string.prod6') }}</p>
-    <div class="same1ProductSection">
-        <div class="container">
-            <div class="box-cont">
-                @foreach ($productsecondcat as $item)
-                    <div class="box">
-                        <img src="{{ $item->imgpath }}" alt="imgpath">
-                        <p>{{session()->get('locale') === 'en' ? $item->name : $item->namear }}</p>
-                        <h2>{{ $item->price }}$</h2>
-                        <a class="showbutton" href="/showproduct/{{$item->id}}">{{ __('string.showproduct4') }}</a>
+    @else
+        <div class="row g-4">
+            <!-- Products Table Column -->
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th scope="col" style="width: 50px;"></th>
+                                    <th scope="col">{{ __('string.cart1') }}</th>
+                                    <th scope="col">{{ __('string.cart2') }}</th>
+                                    <th scope="col">{{ __('string.cart3') }}</th>
+                                    <th scope="col" class="text-center" style="width: 140px;">{{ __('string.cart4') }}</th>
+                                    <th scope="col" class="text-end">{{ __('string.cart5') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($usercart as $item)
+                                    <tr>
+                                        <!-- Remove Action -->
+                                        <td class="text-center">
+                                            <a href="/deletecart/{{ $item->product->id }}" class="text-danger p-1" title="Remove Item">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </a>
+                                        </td>
+                                        <!-- Image -->
+                                        <td style="width: 80px;">
+                                            <a href="/showproduct/{{ $item->product->id }}">
+                                                <img src="{{ asset(ltrim($item->product->imgpath, '/')) }}" alt="{{ $item->product->name }}" class="rounded" style="width: 64px; height: 64px; object-fit: cover;">
+                                            </a>
+                                        </td>
+                                        <!-- Name -->
+                                        <td>
+                                            <a href="/showproduct/{{ $item->product->id }}" class="text-dark fw-bold text-decoration-none d-block">
+                                                {{ session()->get('locale') === 'en' ? $item->product->name : $item->product->namear }}
+                                            </a>
+                                            <span class="small text-muted">{{ session('locale') === 'en' ? 'In Stock' : 'متوفر' }}</span>
+                                        </td>
+                                        <!-- Unit Price -->
+                                        <td class="fw-semibold text-muted">
+                                            ${{ number_format($item->product->price, 2) }}
+                                        </td>
+                                        <!-- Quantity Controls (+ / -) -->
+                                        <td class="text-center">
+                                            <div class="input-group input-group-sm justify-content-center" style="max-width: 110px; margin: 0 auto;">
+                                                <a href="/deleteonecart/{{ $item->product->id }}" class="btn btn-outline-secondary px-2" title="Decrease">
+                                                    <i class="fa-solid fa-minus fa-xs"></i>
+                                                </a>
+                                                <span class="input-group-text bg-white fw-bold px-3">
+                                                    {{ $item->quantity }}
+                                                </span>
+                                                <a href="/addcart/{{ $item->product->id }}" class="btn btn-outline-secondary px-2" title="Increase">
+                                                    <i class="fa-solid fa-plus fa-xs"></i>
+                                                </a>
+                                            </div>
+                                        </td>
+                                        <!-- Subtotal -->
+                                        <td class="text-end fw-bold text-warning-emphasis" style="color: var(--bs-primary-beer) !important;">
+                                            ${{ number_format($item->product->price * $item->quantity, 2) }}
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
                     </div>
-                    @endforeach
+                    <div class="card-footer bg-white p-3 d-flex justify-content-between align-items-center">
+                        <a href="/clearallcart" class="btn btn-sm btn-outline-danger" onclick="return confirm('{{ session('locale') === 'en' ? 'Are you sure you want to empty your cart?' : 'هل أنت متأكد من تفريغ السلة بالكامل؟' }}')">
+                            <i class="fa-solid fa-trash-arrow-up me-1"></i>
+                            {{ __('string.cart8') }}
+                        </a>
+                        <span class="text-muted small">
+                            {{ count($usercart) }} {{ session('locale') === 'en' ? 'distinct items' : 'عناصر مختلفة' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Order Summary Column -->
+            <div class="col-lg-4">
+                <div class="order-summary-card">
+                    <h4 class="fw-bold fs-5 mb-3 text-dark pb-2 border-bottom">
+                        {{ session('locale') === 'en' ? 'Order Summary' : 'ملخص الطلب' }}
+                    </h4>
+
+                    <div class="summary-item">
+                        <span class="text-muted">{{ __('string.cart6') }}</span>
+                        <span class="fw-bold">${{ number_format($total, 2) }}</span>
+                    </div>
+
+                    <div class="summary-item">
+                        <span class="text-muted">{{ __('string.cart7') }}</span>
+                        <span class="fw-bold">$15.00</span>
+                    </div>
+
+                    <div class="summary-item total-item">
+                        <span>{{ __('string.cart5') }}</span>
+                        <span>
+                            @if ($total == 0)
+                                $0.00
+                            @else
+                                ${{ number_format($total + 15, 2) }}
+                            @endif
+                        </span>
+                    </div>
+
+                    <div class="mt-4 d-grid gap-2">
+                        <a href="/checkout" class="btn btn-beer-primary py-2 fs-6">
+                            <i class="fa-solid fa-credit-card me-2"></i>
+                            {{ __('string.cart9') }}
+                        </a>
+                        <a href="/products" class="btn btn-beer-secondary py-2">
+                            {{ session('locale') === 'en' ? 'Add More Products' : 'إضافة المزيد من المنتجات' }}
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
-
-        <p class="same2ProductSectionP">{{ __('string.prod6') }}</p>
-        <div class="same2ProductSection">
-            <div class="container">
-                <div class="box-cont">
-                    @foreach ($productcat as $item)
-                    <div class="box">
-                        <img src="{{ $item->imgpath }}" alt="imgpath">
-                        <p>{{session()->get('locale') === 'en' ? $item->name : $item->namear }}</p>
-                        <h2>{{ $item->price }}$</h2>
-                        <a class="showbutton" href="/showproduct/{{$item->id}}">{{ __('string.showproduct4') }}</a>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-
+    @endif
+</div>
 @endsection

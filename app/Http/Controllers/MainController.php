@@ -23,7 +23,7 @@ class MainController extends Controller
     public function ShowMain() {
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
-        $products = Product::where('quantity', '>=', 1)->get();
+        $products = Product::all();
         if (auth()->user()) {
             $user_id = auth()->user()->id;
             $cartcount = Cart::where('user_id', $user_id)->count();
@@ -46,7 +46,7 @@ class MainController extends Controller
     public function ShowCart() {
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
-        $products = Product::where('quantity', '>=', 1)->get();
+        $products = Product::all();
         if(auth()->user()){
             $user_id = auth()->user()->id;
             $usercart = Cart::where('user_id', $user_id)->get();
@@ -78,8 +78,8 @@ class MainController extends Controller
         $productsecondcat = Product::where('second_category_id', $sid)->get();
         }
         else {
-            $productcat = Product::where('quantity', '>=', 1)->inRandomOrder()->take(10)->get();
-            $productsecondcat = Product::where('quantity', '>=', 1)->inRandomOrder()->take(10)->get();
+            $productcat = Product::inRandomOrder()->take(10)->get();
+            $productsecondcat = Product::inRandomOrder()->take(10)->get();
         }
         return view('/cart',
         ['allcategories' => $allcategories, 'allsecondcategories' => $allsecondcategories,
@@ -349,15 +349,23 @@ else {
         $products=0;
         $allproducts = Product::all();
         foreach ($allproducts as $item) {
-            $products += $item->quantity;
+            $products += ($item->quantity ?? 0);
         }
-        $cartspercnum = $productsinusercarts / $products;
-
-        $numberString = strval($cartspercnum);
-        $decimalPosition = strpos($numberString, '.');
-
-        $bcartsperc = substr($numberString, 0, $decimalPosition);
-        $acartsperc = substr($numberString, $decimalPosition + 1, 5);
+        if ($products > 0) {
+            $cartspercnum = $productsinusercarts / $products;
+            $numberString = strval($cartspercnum);
+            $decimalPosition = strpos($numberString, '.');
+            if ($decimalPosition !== false) {
+                $bcartsperc = substr($numberString, 0, $decimalPosition);
+                $acartsperc = substr($numberString, $decimalPosition + 1, 5);
+            } else {
+                $bcartsperc = $numberString;
+                $acartsperc = '0';
+            }
+        } else {
+            $bcartsperc = '0';
+            $acartsperc = '0';
+        }
 
 
         $totalpriceorders=0;
@@ -529,7 +537,7 @@ else {
     public function ShowUsersOrders() {
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
-        $products = Product::where('quantity', '>=', 1)->get();
+        $products = Product::all();
         if(auth()->user()){
             $user_id = auth()->user()->id;
             $usercart = Cart::where('user_id', $user_id)->get();

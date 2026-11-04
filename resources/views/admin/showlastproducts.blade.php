@@ -1,79 +1,71 @@
 @extends('admin.layouts.adminmaster')
+
 @section('admincontent')
-    <style>
-        table {
-            border-collapse: collapse;
-            width: 100%;
-        }
-
-        th {
-            background-color: #f2f2f2;
-        }
-
-        table th,
-        table td {
-            border: 1px solid black;
-            padding: 8px;
-            text-align: center;
-            max-width: 130px;
-  overflow: hidden;
-
-        }
-    </style>
-
-    <table id="myTable" style="  width: 600px;">
-        <thead {{ $count = ($products->currentPage() - 1) * $products->perPage() + 1 }}>
-            <tr>
-                <th>#</th>
-                <th>img</th>
-                <th>Name</th>
-                <th>quantity</th>
-                <th>price</th>
-                <th>description</th>
-                <th>cat</th>
-                <th>scat</th>
-                <th>sellerName</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach ($products as $item)
-                <tr>
-                    <td>#{{ $count }}</td>
-                    <td><img src="{{ $item->imgpath }}" alt="imgpath"
-                            style="max-width: 70px; max-height:70px;min-width: 70px; min-height:70px;"></td>
-                    <td>{{ $item->name }}</td>
-                    <td>{{ $item->quantity }}</td>
-                    <td>{{ $item->price }}</td>
-                    <td>{{ $item->description }}</td>
-                    <td>{{ $item->category->name }}</td>
-                    <td>{{ $item->secondcategory->name }}</td>
-                    <td>{{ $item->user->name }}</td>
-                    <td>
-                        <a class="btn" href="/admineditproduct/{{$item->id}}">edit</a>
-                        <a class="btn" href="/admindeleteproduct/{{$item->id}}">delete</a>
-                    </td>
-                </tr {{ $count++ }}>
-            @endforeach
-        </tbody>
-    </table>
-    <div class="links">
-        {{ $products->links() }}
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="h4 fw-bold mb-1"><i class="fa-solid fa-sparkles text-warning me-2"></i>أحدث المنتجات المضافة</h2>
+            <p class="text-muted small mb-0">عرض أحدث المنتجات التي تمت إضافتها للمتجر مؤخراً</p>
+        </div>
+        <a href="/adminaddproduct" class="btn btn-sm btn-beer-primary">
+            <i class="fa-solid fa-plus me-1"></i> إضافة منتج جديد
+        </a>
     </div>
 
-
-
-
-
-
-
-
-
-
-
-    <script>
-        $(document).ready(function() {
-            $('#myTable').DataTable();
-        });
-    </script>
+    <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="myTable">
+                <thead class="table-light" @php $count = ($products->currentPage() - 1) * $products->perPage() + 1; @endphp>
+                    <tr>
+                        <th scope="col" style="width: 50px;">#</th>
+                        <th scope="col" style="width: 70px;">الصورة</th>
+                        <th scope="col">اسم المنتج</th>
+                        <th scope="col">السعر</th>
+                        <th scope="col">الحالة</th>
+                        <th scope="col">الوصف</th>
+                        <th scope="col">الفئة</th>
+                        <th scope="col">الفئة الفرعية</th>
+                        <th scope="col">اسم التاجر</th>
+                        <th scope="col" class="text-center">إجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($products as $item)
+                        <tr>
+                            <td class="text-muted fw-bold">#{{ $count }}</td>
+                            <td>
+                                <img src="{{ asset(ltrim($item->imgpath, '/')) }}" alt="{{ $item->name }}" style="width: 54px; height: 54px; object-fit: cover; border-radius: var(--bs-radius-sm);">
+                            </td>
+                            <td class="fw-bold">{{ $item->name }}</td>
+                            <td class="fw-bold text-warning-emphasis" style="color: var(--bs-primary-beer) !important;">${{ number_format($item->price, 2) }}</td>
+                            <td>
+                                <span class="badge-stock">
+                                    <i class="fa-solid fa-circle-check"></i> متوفر
+                                </span>
+                            </td>
+                            <td class="small text-muted text-truncate" style="max-width: 160px;" title="{{ $item->description }}">{{ $item->description }}</td>
+                            <td><span class="badge bg-light text-dark border">{{ $item->category->name ?? '—' }}</span></td>
+                            <td><span class="badge bg-light text-dark border">{{ $item->secondcategory->name ?? '—' }}</span></td>
+                            <td class="small fw-semibold">{{ $item->user->name ?? '—' }}</td>
+                            <td class="text-center">
+                                <a class="btn btn-sm btn-outline-primary me-1" href="/admineditproduct/{{$item->id}}" title="تعديل">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </a>
+                                <a class="btn btn-sm btn-outline-danger" href="/admindeleteproduct/{{$item->id}}" onclick="return confirm('هل أنت متأكد من حذف هذا المنتج نهائياً؟')" title="حذف">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        @php $count++; @endphp
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @if ($products->hasPages())
+            <div class="card-footer bg-white p-3 d-flex justify-content-center">
+                {{ $products->links() }}
+            </div>
+        @endif
+    </div>
+</div>
 @endsection

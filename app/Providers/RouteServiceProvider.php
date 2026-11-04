@@ -28,10 +28,25 @@ class RouteServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
 
+        RateLimiter::for('login', function (Request $request) {
+            return Limit::perMinute(5)->by($request->ip());
+        });
+
         $this->routes(function () {
             Route::middleware('api')
                 ->prefix('api')
                 ->group(base_path('routes/api.php'));
+
+            // Load modular v1 routes
+            $modules = ['Users', 'Products', 'Orders', 'Notifications'];
+            foreach ($modules as $module) {
+                $routeFile = app_path("Modules/{$module}/Routes/api.php");
+                if (file_exists($routeFile)) {
+                    Route::middleware('api')
+                        ->prefix('api/v1')
+                        ->group($routeFile);
+                }
+            }
 
             Route::middleware('web')
                 ->group(base_path('routes/web.php'));

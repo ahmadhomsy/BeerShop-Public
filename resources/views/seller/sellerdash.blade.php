@@ -29,34 +29,49 @@
 
     <div class="tablesection sellerdash">
         <div class="container">
-            <table class="table table-bordered">
-                <thead>
-                    <tr>
-                        <th scope="col">#</th>
-                        <th scope="col">product img</th>
-                        <th scope="col">product name</th>
-                        <th scope="col">price</th>
-                        <th scope="col">quantity</th>
-                        <th scope="col">the add time</th>
-                        <th scope="col">actions</th>
-                    </tr>
-                </thead>
-                <tbody {{$count = ($sellerpaginateproducts->currentPage() - 1) * $sellerpaginateproducts->perPage() + 1;}}>
-                    @foreach ($sellerpaginateproducts as $item)
+            <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
                         <tr>
-                            <th scope="row">{{ $count }}</th>
-                            <td><img src="{{ $item->imgpath }}"></td>
-                            <td>{{ $item->name }}</td>
-                            <td>${{ $item->price }}</td>
-                            <td>{{ $item->quantity }}</td>
-                            <td>{{ $item->created_at }}</td>
-                            <td><a class="editbutton" href="/editproduct/{{ $item->id }}" type="button">edit</a> <a
-                                    class="deletebutton" href="/deleteproduct/{{ $item->id }}"
-                                    type="button">delete</a></td>
-                        </tr {{ $count++ }}>
-                    @endforeach
-                </tbody>
-            </table>
+                            <th scope="col" style="width: 50px;">#</th>
+                            <th scope="col" style="width: 70px;">{{ __('string.cart1') }}</th>
+                            <th scope="col">{{ __('string.cart2') }}</th>
+                            <th scope="col">{{ __('string.cart3') }}</th>
+                            <th scope="col">{{ session('locale') === 'en' ? 'Status' : 'الحالة' }}</th>
+                            <th scope="col">{{ session('locale') === 'en' ? 'Added Date' : 'تاريخ الإضافة' }}</th>
+                            <th scope="col" class="text-center">{{ session('locale') === 'en' ? 'Actions' : 'إجراءات' }}</th>
+                        </tr>
+                    </thead>
+                    <tbody @php $count = ($sellerpaginateproducts->currentPage() - 1) * $sellerpaginateproducts->perPage() + 1; @endphp>
+                        @foreach ($sellerpaginateproducts as $item)
+                            <tr>
+                                <th scope="row" class="text-muted">#{{ $count }}</th>
+                                <td>
+                                    <img src="{{ asset(ltrim($item->imgpath, '/')) }}" alt="{{ $item->name }}" style="width: 50px; height: 50px; object-fit: cover; border-radius: var(--bs-radius-sm);">
+                                </td>
+                                <td class="fw-bold">{{ $item->name }}</td>
+                                <td class="text-warning-emphasis fw-bold" style="color: var(--bs-primary-beer) !important;">${{ number_format($item->price, 2) }}</td>
+                                <td>
+                                    <span class="badge-stock">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        {{ session('locale') === 'en' ? 'Active' : 'نشط' }}
+                                    </span>
+                                </td>
+                                <td class="text-muted small">{{ $item->created_at->format('Y-m-d') }}</td>
+                                <td class="text-center">
+                                    <a class="btn btn-sm btn-outline-primary me-1" href="/editproduct/{{ $item->id }}" title="Edit">
+                                        <i class="fa-solid fa-pen-to-square"></i>
+                                    </a>
+                                    <a class="btn btn-sm btn-outline-danger" href="/deleteproduct/{{ $item->id }}" onclick="return confirm('{{ session('locale') === 'en' ? 'Are you sure you want to delete this product?' : 'هل أنت متأكد من حذف المنتج؟' }}')" title="Delete">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            @php $count++; @endphp
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
     <div class="links">

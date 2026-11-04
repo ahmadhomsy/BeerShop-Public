@@ -26,7 +26,7 @@ class CategoryController extends Controller
 
       if($catid != null && $seconcatid == null) {
         $categories = Category::where('id', $catid)->get();
-        $products = Product::where('category_id', $catid)->where('quantity', '>=', 1)->get();
+        $products = Product::where('category_id', $catid)->get();
 
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
@@ -35,8 +35,8 @@ class CategoryController extends Controller
     if($catid != null && $seconcatid != null) {
         $categories = Category::where('id', $catid)->get();
 
-        $prod1 = Product::where('second_category_id', $seconcatid )->where('quantity', '>=', 1)->get();
-        $prod2 = Product::where('category_id', $catid)->where('quantity', '>=', 1)->get();
+        $prod1 = Product::where('second_category_id', $seconcatid )->get();
+        $prod2 = Product::where('category_id', $catid)->get();
         $products = $prod1->concat($prod2); 
 
         $allcategories = Category::all();
@@ -44,7 +44,7 @@ class CategoryController extends Controller
       }
     if($catid == null && $seconcatid == null) {
         $categories = '';
-        $products = Product::where('quantity', '>=', 1)->get();
+        $products = Product::all();
 
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();

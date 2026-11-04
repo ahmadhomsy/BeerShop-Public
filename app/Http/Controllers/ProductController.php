@@ -16,8 +16,7 @@ class ProductController extends Controller
 {
     public function SearchProduct(Request $request) {
         if ($request->searchkey) {
-            $products =  Product::where('name', 'like', '%' .$request->searchkey. '%')
-                                    ->where('quantity', '>=', 1)->get();
+            $products =  Product::where('name', 'like', '%' .$request->searchkey. '%')->get();
             // foreach($products as $s){
             //     $catid = $s->category_id;
             // }
@@ -242,7 +241,7 @@ class ProductController extends Controller
     public function ShowProduct($prodid){
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
-        $products = Product::where('quantity', '>=', 1)->get();
+        $products = Product::all();
         if(auth()->user()){
             $user_id = auth()->user()->id;
             $usercart = Cart::where('user_id', $user_id)->get();
