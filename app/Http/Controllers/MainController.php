@@ -11,7 +11,10 @@ use App\Models\Cart;
 use App\Models\Order;
 use App\Models\OrderPart;
 use App\Models\OrderDetail;
+use App\Modules\Orders\Contracts\OrderCatalogInterface;
 use App\Modules\Orders\Services\OrderService;
+use App\Modules\Products\Contracts\ProductCatalogInterface;
+use App\Modules\Users\Contracts\UserProviderInterface;
 use App\Services\Inventory\InventoryClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -22,16 +25,27 @@ class MainController extends Controller
 {
     protected OrderService $orderService;
     protected InventoryClient $inventoryClient;
+    protected ProductCatalogInterface $productCatalog;
+    protected OrderCatalogInterface $orderCatalog;
+    protected UserProviderInterface $userProvider;
 
-    public function __construct(OrderService $orderService, InventoryClient $inventoryClient)
-    {
+    public function __construct(
+        OrderService $orderService,
+        InventoryClient $inventoryClient,
+        ProductCatalogInterface $productCatalog,
+        OrderCatalogInterface $orderCatalog,
+        UserProviderInterface $userProvider
+    ) {
         $this->orderService = $orderService;
         $this->inventoryClient = $inventoryClient;
+        $this->productCatalog = $productCatalog;
+        $this->orderCatalog = $orderCatalog;
+        $this->userProvider = $userProvider;
     }
 
     public function ShowMain() {
-        $allcategories = Category::all();
-        $allsecondcategories = SecondCategory::all();
+        $allcategories = $this->productCatalog->getAllCategories();
+        $allsecondcategories = $this->productCatalog->getAllSecondCategories();
         $products = Product::all();
         if (auth()->user()) {
             $user_id = auth()->user()->id;
@@ -53,8 +67,8 @@ class MainController extends Controller
     }
 
     public function ShowCart() {
-        $allcategories = Category::all();
-        $allsecondcategories = SecondCategory::all();
+        $allcategories = $this->productCatalog->getAllCategories();
+        $allsecondcategories = $this->productCatalog->getAllSecondCategories();
         $products = Product::all();
         if(auth()->user()){
             $user_id = auth()->user()->id;
@@ -206,29 +220,37 @@ class MainController extends Controller
     public function CheckOut() {
         $user_id = auth()->user()->id;
         $usercart = Cart::with('product')->where('user_id', $user_id)->get();
-        if (count($usercart) !== 0) {
-                //total of products price in cart
-                $total  = $usercart->sum(function($item){
-                    return $item->product->price * $item->quantity;
-                });
 
-        $allproducts = Product::all();
-        foreach ($usercart as $value) {
-            foreach ($allproducts as $item) {
-                if($value->product_id === $item->id){
-                    if($item->quantity < $value->quantity) {
-                        return redirect('/showcart');
-                    }
+        if ($usercart->isEmpty()) {
+            return redirect('/showcart')->with('error', session('locale') === 'en' ? 'Your cart is empty' : 'سلة التسوق فارغة');
+        }
+
+        // Total of products price in cart
+        $total = $usercart->sum(function($item) {
+            return $item->product ? ($item->product->price * $item->quantity) : 0;
+        });
+
+        // Verify live stock from Inventory Microservice via gRPC
+        foreach ($usercart as $cartItem) {
+            if (!$cartItem->product) {
+                continue;
+            }
+            try {
+                $stock = $this->inventoryClient->getStock((int) $cartItem->product_id);
+                $available = $stock['available_stock'] ?? 0;
+                if ($available < $cartItem->quantity) {
+                    $prodName = session('locale') === 'en' ? $cartItem->product->name : ($cartItem->product->namear ?? $cartItem->product->name);
+                    $msg = session('locale') === 'en'
+                        ? "Product '{$prodName}' only has {$available} item(s) in stock."
+                        : "المنتج '{$prodName}' يتوفر منه {$available} فقط في المستودع.";
+                    return redirect('/showcart')->with('error', $msg);
                 }
+            } catch (\Throwable $e) {
+                // If inventory service is unreachable, let them proceed; StoreOrder handles the graceful 503 fallback
             }
         }
-    return view('checkout', ['usercart'=>$usercart, 'total'=>$total]);
-}
-else {
-    // return response()->json(['message' => 'You don’t have products in cart']);
-    return redirect('/showcart')->with('message', 'You don’t have products in cart');
 
-}
+        return view('checkout', ['usercart' => $usercart, 'total' => $total]);
     }
 
     public function StoreOrder(Request $request) {
@@ -283,7 +305,7 @@ else {
 
     public function ShowOrders() {
         $user_id = auth()->user()->id;
-        $orderparts = OrderPart::with('order')->where('seller_id', $user_id)->paginate(5);
+        $orderparts = $this->orderCatalog->getSellerOrderParts($user_id, 5);
         $orderdetails = OrderDetail::with(['product', 'orderpart'])->get();
 
         return view('seller.orders', [ 'orderparts'=>$orderparts, 'orderdetails'=>$orderdetails]);

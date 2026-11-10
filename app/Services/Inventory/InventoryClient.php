@@ -4,23 +4,16 @@ namespace App\Services\Inventory;
 
 use App\Exceptions\InventoryServiceUnavailableException;
 use Exception;
-use Grpc\ChannelCredentials;
 use Illuminate\Support\Facades\Log;
-use Inventory\ConfirmStockRequest;
-use Inventory\GetStockRequest;
-use Inventory\InventoryServiceClient;
-use Inventory\ReleaseStockRequest;
-use Inventory\ReserveStockRequest;
-use Inventory\StockItem;
 
 class InventoryClient
 {
     protected string $host;
     protected int $port;
     protected float $timeoutSeconds;
-    protected ?InventoryServiceClient $client = null;
+    protected $client = null;
 
-    public function __construct(?InventoryServiceClient $client = null)
+    public function __construct($client = null)
     {
         $this->host = env('INVENTORY_GRPC_HOST', '127.0.0.1');
         $this->port = (int) env('INVENTORY_GRPC_PORT', 50051);
@@ -29,17 +22,106 @@ class InventoryClient
     }
 
     /**
+     * Check if native PHP gRPC extension and classes are available.
+     */
+    protected function hasNativeGrpc(): bool
+    {
+        return class_exists(\Grpc\ChannelCredentials::class) && class_exists(\Inventory\InventoryServiceClient::class);
+    }
+
+    /**
      * Get or initialize native gRPC Service Client.
      */
-    protected function getClient(): InventoryServiceClient
+    protected function getClient()
     {
         if ($this->client === null) {
             $target = "{$this->host}:{$this->port}";
-            $this->client = new InventoryServiceClient($target, [
-                'credentials' => ChannelCredentials::createInsecure(),
+            $clientClass = '\Inventory\InventoryServiceClient';
+            $credsClass = '\Grpc\ChannelCredentials';
+            $this->client = new $clientClass($target, [
+                'credentials' => $credsClass::createInsecure(),
             ]);
         }
         return $this->client;
+    }
+
+    /**
+     * Resolve the Python binary path for CLI execution.
+     */
+    protected function getPythonBinary(): string
+    {
+        if ($custom = env('PYTHON_PATH')) {
+            return $custom;
+        }
+
+        $candidates = [
+            'C:\\Users\\abdul\\AppData\\Local\\Programs\\Python\\Python312\\python.exe',
+            'C:\\Python312\\python.exe',
+            'C:\\Python311\\python.exe',
+            'C:\\Python310\\python.exe',
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (file_exists($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return 'python';
+    }
+
+    /**
+     * Fallback gRPC caller using python grpc client when PHP grpc extension is absent.
+     */
+    protected function runCli(string $command, array $data = []): array
+    {
+        $scriptPath = base_path('inventory_service/grpc_cli.py');
+        $python = $this->getPythonBinary();
+
+        $cmd = "\"{$python}\" \"{$scriptPath}\" {$command}";
+
+        $descriptorSpec = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ];
+
+        putenv("INVENTORY_GRPC_HOST={$this->host}");
+        putenv("INVENTORY_GRPC_PORT={$this->port}");
+        putenv("INVENTORY_GRPC_TIMEOUT={$this->timeoutSeconds}");
+
+        $process = proc_open($cmd, $descriptorSpec, $pipes, base_path(), null);
+
+        if (!is_resource($process)) {
+            Log::error("[gRPC Fallback CLI] proc_open failed to execute {$cmd}");
+            throw new InventoryServiceUnavailableException('Inventory service temporarily unavailable');
+        }
+
+        if (!empty($data)) {
+            fwrite($pipes[0], json_encode($data));
+        }
+        fclose($pipes[0]);
+
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+
+        $exitCode = proc_close($process);
+
+        if ($exitCode === 2) {
+            Log::error("[gRPC Fallback CLI] service error code 2: {$stdout} | {$stderr}");
+            throw new InventoryServiceUnavailableException('Inventory service temporarily unavailable');
+        }
+
+        $result = json_decode($stdout, true);
+        if (!is_array($result)) {
+            Log::error("[gRPC Fallback CLI] invalid json response: {$stdout} | stderr: {$stderr}");
+            throw new InventoryServiceUnavailableException('Inventory service temporarily unavailable');
+        }
+
+        return $result;
     }
 
     /**
@@ -71,7 +153,12 @@ class InventoryClient
      */
     public function getStock(int $productId): array
     {
-        $request = new GetStockRequest();
+        if (!$this->hasNativeGrpc()) {
+            return $this->runCli('get_stock', ['product_id' => $productId]);
+        }
+
+        $reqClass = '\Inventory\GetStockRequest';
+        $request = new $reqClass();
         $request->setProductId($productId);
 
         $call = $this->getClient()->GetStock($request, [], $this->getCallOptions());
@@ -97,13 +184,24 @@ class InventoryClient
      */
     public function reserveStock(string $orderRef, array $items, int $ttlSeconds = 300): array
     {
-        $request = new ReserveStockRequest();
+        if (!$this->hasNativeGrpc()) {
+            return $this->runCli('reserve_stock', [
+                'order_ref'   => $orderRef,
+                'items'       => $items,
+                'ttl_seconds' => $ttlSeconds,
+            ]);
+        }
+
+        $reqClass = '\Inventory\ReserveStockRequest';
+        $itemClass = '\Inventory\StockItem';
+
+        $request = new $reqClass();
         $request->setOrderRef($orderRef);
         $request->setTtlSeconds($ttlSeconds);
 
         $protoItems = [];
         foreach ($items as $item) {
-            $stockItem = new StockItem();
+            $stockItem = new $itemClass();
             $stockItem->setProductId((int) $item['product_id']);
             $stockItem->setQuantity((int) $item['quantity']);
             $protoItems[] = $stockItem;
@@ -140,7 +238,15 @@ class InventoryClient
      */
     public function releaseStock(string $reservationId, string $orderRef): array
     {
-        $request = new ReleaseStockRequest();
+        if (!$this->hasNativeGrpc()) {
+            return $this->runCli('release_stock', [
+                'reservation_id' => $reservationId,
+                'order_ref'      => $orderRef,
+            ]);
+        }
+
+        $reqClass = '\Inventory\ReleaseStockRequest';
+        $request = new $reqClass();
         $request->setReservationId($reservationId);
         $request->setOrderRef($orderRef);
 
@@ -163,7 +269,15 @@ class InventoryClient
      */
     public function confirmStock(string $reservationId, string $orderRef): array
     {
-        $request = new ConfirmStockRequest();
+        if (!$this->hasNativeGrpc()) {
+            return $this->runCli('confirm_stock', [
+                'reservation_id' => $reservationId,
+                'order_ref'      => $orderRef,
+            ]);
+        }
+
+        $reqClass = '\Inventory\ConfirmStockRequest';
+        $request = new $reqClass();
         $request->setReservationId($reservationId);
         $request->setOrderRef($orderRef);
 

@@ -27,6 +27,20 @@
         </div>
     @endif
 
+    @if (session('error'))
+        <div class="alert alert-beer alert-beer-danger mb-4">
+            <i class="fa-solid fa-circle-exclamation fa-lg"></i>
+            <div>{{ session('error') }}</div>
+        </div>
+    @endif
+
+    @if (session('success'))
+        <div class="alert alert-beer alert-beer-success mb-4">
+            <i class="fa-solid fa-circle-check fa-lg"></i>
+            <div>{{ session('success') }}</div>
+        </div>
+    @endif
+
     @if (!empty($mess))
         <div class="alert alert-beer alert-beer-danger mb-4">
             <i class="fa-solid fa-circle-exclamation fa-lg"></i>

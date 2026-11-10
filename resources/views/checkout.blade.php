@@ -19,6 +19,28 @@
         </a>
     </div>
 
+    <!-- Flash message from session -->
+    @if (session('error'))
+        <div class="alert alert-beer alert-beer-danger mb-4">
+            <i class="fa-solid fa-circle-exclamation fa-lg"></i>
+            <div>{{ session('error') }}</div>
+        </div>
+    @endif
+
+    @if (session('message'))
+        <div class="alert alert-beer alert-beer-danger mb-4">
+            <i class="fa-solid fa-circle-exclamation fa-lg"></i>
+            <div>{{ session('message') }}</div>
+        </div>
+    @endif
+
+    @if (session('success'))
+        <div class="alert alert-beer alert-beer-success mb-4">
+            <i class="fa-solid fa-circle-check fa-lg"></i>
+            <div>{{ session('success') }}</div>
+        </div>
+    @endif
+
     <div class="row g-4">
         <!-- Billing Details & Review Column -->
         <div class="col-lg-8">
@@ -207,7 +229,7 @@
                 </div>
 
                 <div class="mt-4">
-                    <button type="button" class="btn btn-beer-primary w-100 py-3 fs-6" onclick="document.getElementById('storeorder').submit();">
+                    <button type="submit" form="storeorder" class="btn btn-beer-primary w-100 py-3 fs-6">
                         <i class="fa-solid fa-lock me-2"></i>
                         {{ __('string.adout2') }}
                     </button>

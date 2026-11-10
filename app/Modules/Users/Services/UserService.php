@@ -3,10 +3,12 @@
 namespace App\Modules\Users\Services;
 
 use App\Models\User;
+use App\Modules\Users\Contracts\UserProviderInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
-class UserService
+class UserService implements UserProviderInterface
 {
     /**
      * Authenticate user and return JWT token and user info.
@@ -73,5 +75,44 @@ class UserService
     public function profile(): ?User
     {
         return auth('api')->user();
+    }
+
+    /**
+     * UserProviderInterface: Get user by ID.
+     */
+    public function getUserById(int $userId): ?array
+    {
+        $user = User::select(['id', 'name', 'email', 'role'])->find($userId);
+        return $user ? $user->toArray() : null;
+    }
+
+    /**
+     * UserProviderInterface: Get multiple users by IDs.
+     */
+    public function getUsersByIds(array $userIds): Collection
+    {
+        return User::select(['id', 'name', 'email', 'role'])
+            ->whereIn('id', $userIds)
+            ->get()
+            ->keyBy('id');
+    }
+
+    /**
+     * UserProviderInterface: Check if user is admin.
+     */
+    public function isAdmin(int $userId): bool
+    {
+        $user = User::select(['id', 'role'])->find($userId);
+        return $user ? ($user->role === 'admin') : false;
+    }
+
+    /**
+     * UserProviderInterface: Get all sellers.
+     */
+    public function getSellers(): Collection
+    {
+        return User::select(['id', 'name', 'email', 'role'])
+            ->where('role', 'seller')
+            ->get();
     }
 }

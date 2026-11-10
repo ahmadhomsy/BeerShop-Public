@@ -8,12 +8,23 @@ use \App\Models\Product;
 use \App\Models\Image;
 use \App\Models\User;
 use \App\Models\Cart;
-use \App\Models\Order;
-use \App\Models\OrderPart;
+use App\Modules\Orders\Contracts\OrderCatalogInterface;
+use App\Modules\Products\Contracts\ProductCatalogInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+
 class ProductController extends Controller
 {
+    protected OrderCatalogInterface $orderCatalog;
+    protected ProductCatalogInterface $productCatalog;
+
+    public function __construct(
+        OrderCatalogInterface $orderCatalog,
+        ProductCatalogInterface $productCatalog
+    ) {
+        $this->orderCatalog = $orderCatalog;
+        $this->productCatalog = $productCatalog;
+    }
     public function SearchProduct(Request $request) {
         if ($request->searchkey) {
             $products =  Product::where('name', 'like', '%' .$request->searchkey. '%')->get();
@@ -60,15 +71,8 @@ class ProductController extends Controller
         $catproductsnum[] = $count;
         }
 
-        //get the ernings of seller
-        $ernings=0;
-        $forder = order::where('status', 3)->get();
-        foreach ($forder as $item) {
-            $parts = OrderPart::where('order_id', $item->id)->where('seller_id', $user_id)->get();
-            foreach ($parts as $value) {
-                $ernings += $value->total;
-            }
-        }
+        // get the earnings of seller via Order module interface
+        $ernings = $this->orderCatalog->getSellerEarnings($user_id);
 
         //get number of products that in users cart
         $productssellerinuserscarts = 0;

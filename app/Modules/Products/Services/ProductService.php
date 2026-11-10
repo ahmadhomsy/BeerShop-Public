@@ -97,4 +97,48 @@ class ProductService implements ProductCatalogInterface
             'imgpath'            => $imgPath,
         ]);
     }
+
+    /**
+     * Find product by ID via catalog interface.
+     */
+    public function getProductById(int $productId)
+    {
+        return $this->find($productId);
+    }
+
+    /**
+     * Check if all specified product IDs exist.
+     */
+    public function validateProductsExist(array $productIds): bool
+    {
+        if (empty($productIds)) {
+            return false;
+        }
+        $uniqueIds = array_unique($productIds);
+        return Product::whereIn('id', $uniqueIds)->count() === count($uniqueIds);
+    }
+
+    /**
+     * Get all primary categories.
+     */
+    public function getAllCategories(): Collection
+    {
+        return \App\Models\Category::all();
+    }
+
+    /**
+     * Get all secondary categories.
+     */
+    public function getAllSecondCategories(): Collection
+    {
+        return \App\Models\SecondCategory::all();
+    }
+
+    /**
+     * Get all products owned by a seller.
+     */
+    public function getSellerProducts(int $sellerId): Collection
+    {
+        return Product::where('seller_id', $sellerId)->get();
+    }
 }

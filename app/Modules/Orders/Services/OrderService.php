@@ -6,24 +6,31 @@ use App\Models\Order;
 use App\Models\OrderDetail;
 use App\Models\OrderPart;
 use App\Models\User;
+use App\Modules\Orders\Contracts\OrderCatalogInterface;
 use App\Modules\Orders\Events\OrderCreatedEvent;
 use App\Modules\Orders\Events\OrderStatusUpdatedEvent;
 use App\Modules\Products\Contracts\ProductCatalogInterface;
+use App\Modules\Users\Contracts\UserProviderInterface;
 use App\Services\Inventory\InventoryClient;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-class OrderService
+class OrderService implements OrderCatalogInterface
 {
     protected InventoryClient $inventoryClient;
     protected ProductCatalogInterface $productCatalog;
+    protected UserProviderInterface $userProvider;
 
-    public function __construct(InventoryClient $inventoryClient, ?ProductCatalogInterface $productCatalog = null)
-    {
+    public function __construct(
+        InventoryClient $inventoryClient,
+        ?ProductCatalogInterface $productCatalog = null,
+        ?UserProviderInterface $userProvider = null
+    ) {
         $this->inventoryClient = $inventoryClient;
         $this->productCatalog = $productCatalog ?? app(ProductCatalogInterface::class);
+        $this->userProvider = $userProvider ?? app(UserProviderInterface::class);
     }
 
     /**
@@ -173,5 +180,31 @@ class OrderService
         event(new OrderStatusUpdatedEvent($order, $newStatus));
 
         return $order->fresh(['orderParts.orderDetails.product', 'user:id,name,email']);
+    }
+
+    /**
+     * OrderCatalogInterface: Get total earnings for a seller from completed orders.
+     */
+    public function getSellerEarnings(int $sellerId): float
+    {
+        return (float) OrderPart::whereHas('order', function ($q) {
+            $q->where('status', '3'); // status 3 = completed
+        })->where('seller_id', $sellerId)->sum('total');
+    }
+
+    /**
+     * OrderCatalogInterface: Get count of orders for a seller.
+     */
+    public function getSellerOrdersCount(int $sellerId): int
+    {
+        return OrderPart::where('seller_id', $sellerId)->count();
+    }
+
+    /**
+     * OrderCatalogInterface: Get paginated order parts for a seller.
+     */
+    public function getSellerOrderParts(int $sellerId, int $perPage = 10)
+    {
+        return OrderPart::with(['order', 'orderDetails.product'])->where('seller_id', $sellerId)->paginate($perPage);
     }
 }
