@@ -1,25 +1,34 @@
 <?php
-namespace App\Http\Controllers\ProductController;
 
 namespace App\Http\Controllers;
-use \App\Models\Category;
-use \App\Models\SecondCategory;
-use \App\Models\Product;
-use \App\Models\Image;
-use \App\Models\User;
-use \App\Models\Cart;
-use \App\Models\Order;
-use \App\Models\OrderPart;
-use \App\Models\OrderDetail;
+
+use App\Models\Category;
+use App\Models\SecondCategory;
+use App\Models\Product;
+use App\Models\Image;
+use App\Models\User;
+use App\Models\Cart;
+use App\Models\Order;
+use App\Models\OrderPart;
+use App\Models\OrderDetail;
+use App\Modules\Orders\Services\OrderService;
+use App\Services\Inventory\InventoryClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-
-use illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-
 
 class MainController extends Controller
 {
+    protected OrderService $orderService;
+    protected InventoryClient $inventoryClient;
+
+    public function __construct(OrderService $orderService, InventoryClient $inventoryClient)
+    {
+        $this->orderService = $orderService;
+        $this->inventoryClient = $inventoryClient;
+    }
+
     public function ShowMain() {
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
@@ -94,14 +103,28 @@ class MainController extends Controller
         $oldCart = Cart::with('product')->where('user_id', $user_id)->where("product_id", $productid)->first();
         $product = Product::find($productid);
 
+        if (!$product) {
+            return redirect()->back()->with('error', 'Product not found.');
+        }
+
+        try {
+            $stock = $this->inventoryClient->getStock((int) $productid);
+            $available = $stock['available_stock'] ?? 0;
+        } catch (\Throwable $e) {
+            $available = 99;
+        }
+
         if ($oldCart) {
-            if ($product->quantity > $oldCart->quantity) {
+            if ($available > $oldCart->quantity) {
                 $oldCart->quantity += 1;
                 $oldCart->save();
             } else {
-                return redirect('/showcart')->with('error', 'Cannot add more quantity than available.');
+                return redirect('/showcart')->with('error', 'Cannot add more quantity than available in stock.');
             }
         } else {
+            if ($available < 1) {
+                return redirect()->back()->with('error', 'Product is currently out of stock.');
+            }
             $newCart = new Cart();
             $newCart->product_id = $productid;
             $newCart->user_id = $user_id;
@@ -109,30 +132,45 @@ class MainController extends Controller
             $newCart->save();
         }
 
-    return redirect('/showcart');
-}
+        return redirect('/showcart');
+    }
+
     public function AddCartQ(Request $request) {
         $user_id = auth()->user()->id;
-        $oldCart = Cart::with('product')->where('user_id', $user_id)->where("product_id", $request->productid)->first();
-        $product = Product::find($request->productid);
+        $productid = (int) $request->productid;
+        $requestedQty = (int) $request->quantity;
+        $oldCart = Cart::with('product')->where('user_id', $user_id)->where("product_id", $productid)->first();
+        $product = Product::find($productid);
+
+        if (!$product) {
+            return redirect()->back()->with('error', 'Product not found.');
+        }
+
+        try {
+            $stock = $this->inventoryClient->getStock($productid);
+            $available = $stock['available_stock'] ?? 0;
+        } catch (\Throwable $e) {
+            $available = 99;
+        }
+
+        $currentInCart = $oldCart ? $oldCart->quantity : 0;
+        if (($requestedQty + $currentInCart) > $available) {
+            return redirect('/showcart')->with('error', 'Cannot add more quantity than available in stock.');
+        }
 
         if ($oldCart) {
-            if ($product->quantity > $oldCart->quantity && ($request->quantity+$oldCart->quantity) < $product->quantity) {
-                $oldCart->quantity += $request->quantity;
-                $oldCart->save();
-            } else {
-                return redirect('/showcart')->with('error', 'Cannot add more quantity than available.');
-            }
+            $oldCart->quantity += $requestedQty;
+            $oldCart->save();
         } else {
             $newCart = new Cart();
-            $newCart->product_id = $request->productid;
+            $newCart->product_id = $productid;
             $newCart->user_id = $user_id;
-            $newCart->quantity = $request->quantity;
+            $newCart->quantity = $requestedQty;
             $newCart->save();
         }
 
-    return redirect('/showcart');
-}
+        return redirect('/showcart');
+    }
 
 
     public function deleteOneCart($productid) {
@@ -198,98 +236,48 @@ else {
             'name' => ['required', 'string'],
             'email' => 'required|email',
             'address' => 'required',
-            'phone' => 'required | integer ',
+            'phone' => 'required',
         ]);
 
-        $user_id = auth()->user()->id;
+        $user = auth()->user();
+        $user_id = $user->id;
 
-        $allcartproducts = Cart::with('product')->where('user_id', $user_id)->get();
-
-        //total of products price in cart
-        $total  = $allcartproducts->sum(function($item){
-            return $item->product->price * $item->quantity;
-        });
-        $ordertotal = $total + 15;
-
-        $neworder = new Order();
-        $neworder->user_id = $user_id;
-        $neworder->name = $request->name;
-        $neworder->email = $request->email;
-        $neworder->address = $request->address;
-        $neworder->phone = $request->phone;
-        $neworder->note = $request->note;
-        $neworder->total = $ordertotal;
-        $neworder->status = '0';
-        $neworder->save();
-
-
-        $sellers = User::where('role', 'seller')->get();
-        $partcartproducts = Cart::with('product')->where('user_id', $user_id)->get();
-
-        foreach ($sellers as $seller) {
-            foreach ($partcartproducts as $prod) {
-                if ($seller->id === $prod->product->seller_id) {
-                    $oldorderpart = OrderPart::where('order_id', $neworder->id)
-                        ->where('seller_id', $seller->id)
-                        ->first();
-
-                    if ($oldorderpart !== null) {
-                        $thisorderpart = $oldorderpart;
-                        $thisorderpart->total += ($prod->product->price * $prod->quantity);
-                        $thisorderpart->quantity = 0;
-                        $thisorderpart->save();
-
-                        $neworderdetail = new OrderDetail();
-                        $neworderdetail->product_id = $prod->product_id;
-                        $neworderdetail->price = $prod->product->price*$prod->quantity;
-                        $neworderdetail->quantity = $prod->quantity;
-                        $neworderdetail->orderpart_id = $thisorderpart->id;
-                        $neworderdetail->save();
-                    } else {
-                        $thisorderpart = new OrderPart();
-                        $thisorderpart->seller_id = $seller->id;
-                        $thisorderpart->total = $prod->product->price * $prod->quantity;
-                        $thisorderpart->quantity = 0;
-                        $thisorderpart->order_id = $neworder->id;
-                        $thisorderpart->status = '0';
-                        $thisorderpart->save();
-
-                        $neworderdetail = new OrderDetail();
-                        $neworderdetail->product_id = $prod->product_id;
-                        $neworderdetail->price = $prod->product->price*$prod->quantity;
-                        $neworderdetail->quantity = $prod->quantity;
-                        $neworderdetail->orderpart_id = $thisorderpart->id;
-                        $neworderdetail->save();
-                    }
-                }
-            }
-            $part = OrderPart::where('order_id', $neworder->id)->where('seller_id', $seller->id)->first();
-            if ($part !== null) {
-            $detail = OrderDetail::where('orderpart_id', $part->id)->get();
-            $part->quantity = $detail->count();
-            $part->save();
-            }
+        $cartProducts = Cart::with('product')->where('user_id', $user_id)->get();
+        if ($cartProducts->isEmpty()) {
+            return redirect('/showcart')->with('error', 'Your cart is empty.');
         }
 
-        //clear the quantity of solden products
-        $allproducts = Product::all();
-        foreach ($partcartproducts as $value) {
-            foreach ($allproducts as $item) {
-                if($value->product_id === $item->id){
-                    $item->quantity -= $value->quantity;
-                    $item->save();
-                    if($item->quantity === 0) {
-                        $item->available = 'false';
-                    }
-                    break;
-                }
-            }
+        $items = $cartProducts->map(function ($item) {
+            return [
+                'product_id' => $item->product_id,
+                'quantity'   => (int) $item->quantity,
+            ];
+        })->values()->all();
+
+        $orderData = [
+            'name'    => $request->name,
+            'email'   => $request->email,
+            'address' => $request->address,
+            'phone'   => (string) $request->phone,
+            'note'    => $request->note ?? '',
+            'items'   => $items,
+        ];
+
+        try {
+            $this->orderService->create($user, $orderData);
+
+            // Clear all user cart upon successful order
+            Cart::where('user_id', $user_id)->delete();
+
+            return redirect('/')->with('success', 'Order created successfully!');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $msg = collect($e->errors())->flatten()->first() ?? 'Insufficient stock for one or more items.';
+            return redirect('/checkout')->with('error', $msg)->withInput();
+        } catch (\App\Exceptions\InventoryServiceUnavailableException $e) {
+            return redirect('/checkout')->with('error', 'Inventory service temporarily unavailable. Please try again later.')->withInput();
+        } catch (\Throwable $e) {
+            return redirect('/checkout')->with('error', 'Failed to place order: ' . $e->getMessage())->withInput();
         }
-
-        //clear all user cart
-        Cart::where('user_id', $user_id)->delete();
-
-        return redirect('/');
     }
 
 

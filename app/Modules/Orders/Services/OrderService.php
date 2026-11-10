@@ -5,9 +5,10 @@ namespace App\Modules\Orders\Services;
 use App\Models\Order;
 use App\Models\OrderDetail;
 use App\Models\OrderPart;
-use App\Models\Product;
 use App\Models\User;
-use App\Modules\Notifications\OrderNotification;
+use App\Modules\Orders\Events\OrderCreatedEvent;
+use App\Modules\Orders\Events\OrderStatusUpdatedEvent;
+use App\Modules\Products\Contracts\ProductCatalogInterface;
 use App\Services\Inventory\InventoryClient;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -17,10 +18,12 @@ use Illuminate\Validation\ValidationException;
 class OrderService
 {
     protected InventoryClient $inventoryClient;
+    protected ProductCatalogInterface $productCatalog;
 
-    public function __construct(InventoryClient $inventoryClient)
+    public function __construct(InventoryClient $inventoryClient, ?ProductCatalogInterface $productCatalog = null)
     {
         $this->inventoryClient = $inventoryClient;
+        $this->productCatalog = $productCatalog ?? app(ProductCatalogInterface::class);
     }
 
     /**
@@ -53,7 +56,7 @@ class OrderService
     {
         $items = $data['items'];
         $productIds = collect($items)->pluck('product_id')->all();
-        $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
+        $products = $this->productCatalog->getProductsByIds($productIds);
 
         // 1. Generate Idempotency order_ref
         $orderRef = 'ORD-' . strtoupper(Str::random(10)) . '-' . time();
@@ -138,12 +141,8 @@ class OrderService
                     }
                 }
 
-                // Send notification to customer
-                $user->notify(new OrderNotification(
-                    'Order Created',
-                    "Your order #{$order->id} has been placed successfully.",
-                    ['order_id' => $order->id, 'status' => '0', 'total' => $grandTotal]
-                ));
+                // Dispatch domain event: OrderCreatedEvent (Decoupled Pub/Sub)
+                event(new OrderCreatedEvent($order));
 
                 return $order->load(['orderParts.orderDetails.product']);
             });
@@ -170,13 +169,8 @@ class OrderService
 
         OrderPart::where('order_id', $order->id)->update(['status' => $newStatus]);
 
-        if ($order->user) {
-            $order->user->notify(new OrderNotification(
-                'Order Status Updated',
-                "Your order #{$order->id} status changed to {$newStatus}.",
-                ['order_id' => $order->id, 'status' => $newStatus]
-            ));
-        }
+        // Dispatch domain event: OrderStatusUpdatedEvent (Decoupled Pub/Sub)
+        event(new OrderStatusUpdatedEvent($order, $newStatus));
 
         return $order->fresh(['orderParts.orderDetails.product', 'user:id,name,email']);
     }

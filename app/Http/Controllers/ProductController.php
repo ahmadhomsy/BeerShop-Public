@@ -100,7 +100,7 @@ class ProductController extends Controller
             'name' => ['required', 'string', 'max:30', 'unique:products'],
             'namear' => ['nullable', 'string', 'max:30'],
             'price' => 'required| numeric',
-            'quantity' => 'required | integer',
+            'quantity' => 'nullable | integer',
             'description' => 'nullable | string | max:255',
             'category' => 'required',
             'secondcategory' => 'required',
@@ -116,7 +116,6 @@ class ProductController extends Controller
          $newproduct->name = $request->name;
          $newproduct->namear = $request->namear;
          $newproduct->price = $request->price;
-         $newproduct->quantity = $request->quantity;
          $newproduct->description = $request->description;
          $newproduct->category_id = $request->category;
         $newproduct->second_category_id = $request->secondcategory;
@@ -124,6 +123,15 @@ class ProductController extends Controller
         $path = $request->imgpath->move('uploads', Str::uuid()->toString() . '-' . $request->imgpath->getClientOriginalName());
         $newproduct->imgpath = $path;
         $newproduct ->save();
+
+        if ($request->filled('quantity')) {
+            try {
+                \Illuminate\Support\Facades\DB::connection('inventory_db')->table('inventory')->updateOrInsert(
+                    ['product_id' => $newproduct->id],
+                    ['total_stock' => (int) $request->quantity, 'reserved_stock' => 0]
+                );
+            } catch (\Throwable $e) {}
+        }
 
         $img = new Image();
         $img->product_id = $newproduct->id;
@@ -151,6 +159,17 @@ class ProductController extends Controller
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
         $product = Product::find($prodid);
+        if ($product) {
+            try {
+                $inventory = app(\App\Services\Inventory\InventoryClient::class);
+                $stock = $inventory->getStock((int) $prodid);
+                $product->stock = $stock;
+                $product->available_stock = $stock['available_stock'] ?? 0;
+            } catch (\Throwable $e) {
+                $product->stock = null;
+                $product->available_stock = null;
+            }
+        }
 
         return view('seller.editproduct',
         ['allcategories' => $allcategories, 'allsecondcategories' => $allsecondcategories,
@@ -162,7 +181,7 @@ class ProductController extends Controller
             'name' => ['required', 'string', 'max:30'],
             'namear' => ['string', 'max:30'],
             'price' => 'required| numeric',
-            'quantity' => 'required | integer',
+            'quantity' => 'nullable | integer',
             'description' => 'nullable | string | max:255',
             'category' => 'required',
             'secondcategory' => 'required',
@@ -179,7 +198,6 @@ class ProductController extends Controller
         $updateproduct->name = $request->name;
         $updateproduct->namear = $request->namear;
         $updateproduct->price = $request->price;
-        $updateproduct->quantity = $request->quantity;
         $updateproduct->description = $request->description;
         $updateproduct->category_id = $request->category;
         $updateproduct->second_category_id = $request->secondcategory;
@@ -192,6 +210,15 @@ class ProductController extends Controller
             $updateproduct->imgpath = $path;
         }
         $updateproduct->save();
+
+        if ($request->filled('quantity')) {
+            try {
+                \Illuminate\Support\Facades\DB::connection('inventory_db')->table('inventory')->updateOrInsert(
+                    ['product_id' => $updateproduct->id],
+                    ['total_stock' => (int) $request->quantity, 'reserved_stock' => 0]
+                );
+            } catch (\Throwable $e) {}
+        }
 
         if($request->has('imgpathone')) {
             $img = Image::where('product_id', $request->id)->first();
@@ -256,6 +283,17 @@ class ProductController extends Controller
 
 
         $product = Product::find($prodid);
+        if ($product) {
+            try {
+                $inventory = app(\App\Services\Inventory\InventoryClient::class);
+                $stock = $inventory->getStock((int) $prodid);
+                $product->stock = $stock;
+                $product->available_stock = $stock['available_stock'] ?? 0;
+            } catch (\Throwable $e) {
+                $product->stock = null;
+                $product->available_stock = null;
+            }
+        }
 
         $productimgs = Image::where('product_id', $prodid)->get();
 
@@ -277,6 +315,17 @@ class ProductController extends Controller
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
         $product = Product::find($prodid);
+        if ($product) {
+            try {
+                $inventory = app(\App\Services\Inventory\InventoryClient::class);
+                $stock = $inventory->getStock((int) $prodid);
+                $product->stock = $stock;
+                $product->available_stock = $stock['available_stock'] ?? 0;
+            } catch (\Throwable $e) {
+                $product->stock = null;
+                $product->available_stock = null;
+            }
+        }
 
         return view('admin.editproduct',
         ['allcategories' => $allcategories, 'allsecondcategories' => $allsecondcategories,
@@ -297,7 +346,7 @@ class ProductController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:30'],
             'price' => 'required| numeric',
-            'quantity' => 'required | integer',
+            'quantity' => 'nullable | integer',
             'description' => 'nullable | string | max:255',
             'category' => 'required',
             'secondcategory' => 'required',
@@ -310,7 +359,6 @@ class ProductController extends Controller
         $updateproduct = Product::find($request->id);
         $updateproduct->name = $request->name;
         $updateproduct->price = $request->price;
-        $updateproduct->quantity = $request->quantity;
         $updateproduct->description = $request->description;
         $updateproduct->category_id = $request->category;
         $updateproduct->second_category_id = $request->secondcategory;
@@ -323,6 +371,15 @@ class ProductController extends Controller
             $updateproduct->imgpath = $path;
         }
         $updateproduct->save();
+
+        if ($request->filled('quantity')) {
+            try {
+                \Illuminate\Support\Facades\DB::connection('inventory_db')->table('inventory')->updateOrInsert(
+                    ['product_id' => $updateproduct->id],
+                    ['total_stock' => (int) $request->quantity, 'reserved_stock' => 0]
+                );
+            } catch (\Throwable $e) {}
+        }
 
         if($request->has('imgpathone')) {
             $img = Image::where('product_id', $request->id)->first();
@@ -379,7 +436,7 @@ class ProductController extends Controller
         $valdata = $request->validate([
             'name' => ['required', 'string', 'max:30', 'unique:products'],
             'price' => 'required| numeric',
-            'quantity' => 'required | integer',
+            'quantity' => 'nullable | integer',
             'description' => 'nullable | string | max:255',
             'category' => 'required',
             'secondcategory' => 'required',
@@ -394,7 +451,6 @@ class ProductController extends Controller
          $newproduct->seller_id = $user_id;
          $newproduct->name = $request->name;
          $newproduct->price = $request->price;
-         $newproduct->quantity = $request->quantity;
          $newproduct->description = $request->description;
          $newproduct->category_id = $request->category;
         $newproduct->second_category_id = $request->secondcategory;
@@ -402,6 +458,15 @@ class ProductController extends Controller
         $path = $request->imgpath->move('uploads', Str::uuid()->toString() . '-' . $request->imgpath->getClientOriginalName());
         $newproduct->imgpath = $path;
         $newproduct ->save();
+
+        if ($request->filled('quantity')) {
+            try {
+                \Illuminate\Support\Facades\DB::connection('inventory_db')->table('inventory')->updateOrInsert(
+                    ['product_id' => $newproduct->id],
+                    ['total_stock' => (int) $request->quantity, 'reserved_stock' => 0]
+                );
+            } catch (\Throwable $e) {}
+        }
 
         $img = new Image();
         $img->product_id = $newproduct->id;

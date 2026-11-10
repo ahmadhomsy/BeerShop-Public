@@ -72,6 +72,22 @@
                     <span class="text-muted small">/ {{ session('locale') === 'en' ? 'unit' : 'قطعة' }}</span>
                 </div>
 
+                @if(isset($product->available_stock))
+                    <div class="mb-3">
+                        @if($product->available_stock > 0)
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6">
+                                <i class="fa-solid fa-boxes-stacked me-1"></i>
+                                {{ session('locale') === 'en' ? 'In Stock: ' . $product->available_stock : 'المتوفر في المستودع: ' . $product->available_stock }}
+                            </span>
+                        @else
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 fs-6">
+                                <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                                {{ session('locale') === 'en' ? 'Out of Stock' : 'نفذت الكمية من المستودع' }}
+                            </span>
+                        @endif
+                    </div>
+                @endif
+
                 <p class="text-muted mb-4 fs-6 lh-base">
                     {{ $product->description }}
                 </p>

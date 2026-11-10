@@ -3,12 +3,14 @@
 namespace App\Modules\Products\Services;
 
 use App\Models\Product;
+use App\Modules\Products\Contracts\ProductCatalogInterface;
 use App\Services\Inventory\InventoryClient;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
-class ProductService
+class ProductService implements ProductCatalogInterface
 {
     protected InventoryClient $inventoryClient;
 
@@ -62,6 +64,14 @@ class ProductService
         }
 
         return $product;
+    }
+
+    /**
+     * Implementation of ProductCatalogInterface for cross-module catalog access.
+     */
+    public function getProductsByIds(array $productIds): Collection
+    {
+        return Product::whereIn('id', $productIds)->get()->keyBy('id');
     }
 
     /**

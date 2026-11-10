@@ -26,7 +26,7 @@
                 </span>
                 <label class="quantitylabel" for="quantity">Quantity:</label>
                 <input class="quantityinput" type="text" id="quantity" name="quantity" required
-                    value="{{ $product->quantity }}">
+                    value="{{ $product->stock['total_stock'] ?? $product->available_stock ?? $product->quantity ?? 0 }}">
                 <span class="text-danger">
                     @error('quantity')
                         {{ $message }}

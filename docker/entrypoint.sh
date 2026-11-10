@@ -1,6 +1,24 @@
 #!/bin/sh
 set -e
 
+cd /var/www
+
+# 1. Setup .env if missing
+if [ ! -f .env ]; then
+    echo "[Entrypoint] .env file not found, creating from .env.example..."
+    cp .env.example .env
+fi
+
+# 2. Install composer dependencies if vendor is missing
+if [ ! -f vendor/autoload.php ]; then
+    echo "[Entrypoint] vendor directory missing, installing Composer dependencies..."
+    composer install --no-interaction --prefer-dist --optimize-autoloader
+fi
+
+# 3. Ensure storage & bootstrap permissions
+chmod -R 777 /var/www/storage /var/www/bootstrap/cache 2>/dev/null || true
+
+# 4. Wait for MySQL database
 echo "[Entrypoint] Waiting for MySQL database (db_main:3306)..."
 until php -r '
 $host = getenv("DB_HOST") ?: "db_main";
@@ -20,6 +38,8 @@ try {
 done
 
 echo "[Entrypoint] MySQL is ready!"
+
+# 5. Run database migrations & seeds
 echo "[Entrypoint] Running database migrations..."
 php artisan migrate --force
 
