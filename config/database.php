@@ -78,6 +78,19 @@ return [
             'sslmode' => 'prefer',
         ],
 
+        'inventory_db' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_INVENTORY_HOST', 'db_inventory'),
+            'port' => env('DB_INVENTORY_PORT', '5432'),
+            'database' => env('DB_INVENTORY_DATABASE', 'inventory_db'),
+            'username' => env('DB_INVENTORY_USERNAME', 'inventory_user'),
+            'password' => env('DB_INVENTORY_PASSWORD', 'inventory_password'),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'schema' => 'public',
+            'sslmode' => 'prefer',
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DATABASE_URL'),

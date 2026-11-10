@@ -74,9 +74,9 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "php -r 'echo \"ok\";'"]
       interval: 5s
-      timeout: 3s
-      retries: 5
-      start_period: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
 
   # 4. Nginx Web Server
   webserver:

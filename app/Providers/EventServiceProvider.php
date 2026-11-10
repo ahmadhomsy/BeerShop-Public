@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Modules\Notifications\Listeners\SendOrderNotificationListener;
+use App\Modules\Orders\Events\OrderCreatedEvent;
+use App\Modules\Orders\Events\OrderStatusUpdatedEvent;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
@@ -17,6 +20,12 @@ class EventServiceProvider extends ServiceProvider
     protected $listen = [
         Registered::class => [
             SendEmailVerificationNotification::class,
+        ],
+        OrderCreatedEvent::class => [
+            [SendOrderNotificationListener::class, 'handleOrderCreated'],
+        ],
+        OrderStatusUpdatedEvent::class => [
+            [SendOrderNotificationListener::class, 'handleStatusUpdated'],
         ],
     ];
 
