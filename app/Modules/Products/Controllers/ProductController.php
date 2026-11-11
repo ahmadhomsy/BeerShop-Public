@@ -3,11 +3,14 @@
 namespace App\Modules\Products\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\Product;
 use App\Modules\Products\Requests\StoreProductRequest;
+use App\Modules\Products\Requests\UpdateProductRequest;
 use App\Modules\Products\Services\ProductService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class ProductController extends Controller
 {
@@ -46,9 +49,9 @@ class ProductController extends Controller
     }
 
     /**
-     * Show single product details.
+     * Show single product details with HTTP conditional caching (ETag & 304 Not Modified).
      */
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): Response
     {
         $product = $this->productService->find($id);
 
@@ -56,7 +59,44 @@ class ProductController extends Controller
             return $this->errorResponse('Product not found.', 404);
         }
 
-        return $this->successResponse($product, 'Product details retrieved.');
+        // Generate full serialized JSON response to compute canonical ETag across all attributes and relations
+        $response = $this->successResponse($product, 'Product details retrieved.');
+        $content = $response->getContent();
+        $etag = '"' . sha1($content) . '"';
+
+        // Check incoming If-None-Match header
+        $ifNoneMatch = $request->header('If-None-Match');
+        if ($ifNoneMatch) {
+            $clientEtags = array_map(function ($val) {
+                $trimmed = trim($val);
+                if (str_starts_with($trimmed, 'W/')) {
+                    $trimmed = substr($trimmed, 2);
+                }
+                return $trimmed;
+            }, explode(',', $ifNoneMatch));
+
+            $cleanEtag = trim($etag, '"');
+
+            if (
+                in_array('*', $clientEtags, true) ||
+                in_array($etag, $clientEtags, true) ||
+                in_array($cleanEtag, $clientEtags, true)
+            ) {
+                return response('', 304, [
+                    'ETag'          => $etag,
+                    'Cache-Control' => 'public, max-age=0, must-revalidate',
+                ]);
+            }
+        }
+
+        $response->headers->set('ETag', $etag);
+        $response->headers->set('Cache-Control', 'public, max-age=0, must-revalidate');
+
+        if ($request->isMethod('HEAD')) {
+            $response->setContent('');
+        }
+
+        return $response;
     }
 
     /**
@@ -72,5 +112,30 @@ class ProductController extends Controller
         );
 
         return $this->successResponse($product, 'Product created successfully.', 201);
+    }
+
+    /**
+     * Update product with RBAC/ownership validation and automatic cache invalidation.
+     */
+    public function update(UpdateProductRequest $request, int $id): JsonResponse
+    {
+        $product = Product::find($id);
+
+        if (!$product) {
+            return $this->errorResponse('Product not found.', 404);
+        }
+
+        $user = auth('api')->user();
+        if ($user->role !== 'admin' && $product->seller_id !== $user->id) {
+            return $this->errorResponse('Unauthorized to update this product.', 403);
+        }
+
+        $updatedProduct = $this->productService->update(
+            $product,
+            $request->validated(),
+            $request->file('image')
+        );
+
+        return $this->successResponse($updatedProduct, 'Product updated successfully.');
     }
 }

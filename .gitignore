@@ -17,3 +17,9 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+__pycache__/
+*.pyc
+*.pyo
+*.frm
+*.ibd
+*.opt
