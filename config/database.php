@@ -51,6 +51,7 @@ return [
                 'host' => [env('DB_HOST', '127.0.0.1')],
             ],
             'sticky' => true,
+            // 'host' => env('DB_HOST', '127.0.0.1'),
             'driver' => 'mysql',
             'url' => env('DATABASE_URL'),
             'port' => env('DB_PORT', '3306'),

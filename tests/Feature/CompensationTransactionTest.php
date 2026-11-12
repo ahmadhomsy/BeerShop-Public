@@ -344,7 +344,7 @@ class CompensationTransactionTest extends TestCase
         // Verify stock in live PostgreSQL microservice is completely reverted
         $stockAfter = $client->getStock($productId);
 
-        $this->assertEquals(0, $stockAfter['reserved_stock'], 'Reserved stock must return to 0 after compensation.');
+        $this->assertEquals($stockBefore['reserved_stock'], $stockAfter['reserved_stock'], 'Reserved stock must return to original value after compensation.');
         $this->assertEquals($stockBefore['available_stock'], $stockAfter['available_stock'], 'Available stock must be restored to original.');
     }
 }
