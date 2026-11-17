@@ -19,6 +19,8 @@
     <!-- Local DataTables (No external CDN) -->
     <link rel="stylesheet" href="{{ asset('css/jquery.dataTables.min.css') }}">
 
+    @vite(['resources/sass/app.scss', 'resources/js/app.js'])
+
     @stack('styles')
 </head>
 <body>

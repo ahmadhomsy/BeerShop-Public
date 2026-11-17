@@ -71,6 +71,45 @@ return [
             'after_commit' => false,
         ],
 
+        'rabbitmq' => [
+            'driver' => 'rabbitmq',
+            'queue' => env('RABBITMQ_QUEUE', 'order_emails'),
+            'connection' => PhpAmqpLib\Connection\AMQPLazyConnection::class,
+            'hosts' => [
+                [
+                    'host' => env('RABBITMQ_HOST', '127.0.0.1'),
+                    'port' => (int) env('RABBITMQ_PORT', 5672),
+                    'user' => env('RABBITMQ_USER', 'beershop_rabbit'),
+                    'password' => env('RABBITMQ_PASSWORD', 'rabbit_password'),
+                    'vhost' => env('RABBITMQ_VHOST', '/'),
+                ],
+            ],
+            'options' => [
+                'ssl_options' => [
+                    'is_secure' => false,
+                    'verify_peer' => false,
+                ],
+                'queue' => [
+                    'job' => VladimirYuldashev\LaravelQueueRabbitMQ\Queue\Jobs\RabbitMQJob::class,
+                    'durable' => true,
+                    'auto_delete' => false,
+                    'arguments' => json_encode([
+                        'x-dead-letter-exchange' => 'order_emails_dlx',
+                        'x-dead-letter-routing-key' => 'order_emails_dlq',
+                    ]),
+                ],
+                'exchange' => [
+                    'name' => env('RABBITMQ_EXCHANGE_NAME', 'orders_exchange'),
+                    'type' => env('RABBITMQ_EXCHANGE_TYPE', 'direct'),
+                    'passive' => false,
+                    'durable' => true,
+                    'auto_delete' => false,
+                ],
+            ],
+            'worker' => env('RABBITMQ_WORKER', 'default'),
+            'after_commit' => true,
+        ],
+
     ],
 
     /*

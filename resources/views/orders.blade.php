@@ -46,7 +46,7 @@
                         </tr>
                     @else
                         @foreach ($userorders as $item)
-                            <tr>
+                            <tr id="order-row-{{ $item->id }}" data-order-id="{{ $item->id }}" class="order-live-row">
                                 <td class="fw-bold text-muted">#{{ $count }}</td>
                                 <td class="fw-semibold">{{ $item->name }}</td>
                                 <td class="small text-muted">{{ $item->email }}</td>
@@ -55,26 +55,30 @@
                                 <td class="fw-bold text-warning-emphasis" style="color: var(--bs-primary-beer) !important;">
                                     ${{ number_format($item->total, 2) }}
                                 </td>
-                                <td>
+                                <td id="order-status-container-{{ $item->id }}">
                                     @if ($item->status == 0)
-                                        <span class="badge-order-status badge-status-pending">
+                                        <span class="badge-order-status badge-status-pending" id="order-badge-{{ $item->id }}">
                                             <i class="fa-solid fa-clock me-1"></i> With Seller
                                         </span>
                                     @elseif ($item->status == 1)
-                                        <span class="badge-order-status badge-status-processing">
+                                        <span class="badge-order-status badge-status-processing" id="order-badge-{{ $item->id }}">
                                             <i class="fa-solid fa-truck me-1"></i> With Delivery Corp
                                         </span>
                                     @elseif ($item->status == 2)
-                                        <span class="badge-order-status badge-status-processing">
+                                        <span class="badge-order-status badge-status-processing" id="order-badge-{{ $item->id }}">
                                             <i class="fa-solid fa-person-walking-luggage me-1"></i> With Customer
                                         </span>
                                     @elseif ($item->status == 3)
-                                        <span class="badge-order-status badge-status-completed">
+                                        <span class="badge-order-status badge-status-completed" id="order-badge-{{ $item->id }}">
                                             <i class="fa-solid fa-circle-check me-1"></i> Order Finished
+                                        </span>
+                                    @else
+                                        <span class="badge-order-status badge-status-pending" id="order-badge-{{ $item->id }}">
+                                            {{ $item->status }}
                                         </span>
                                     @endif
                                 </td>
-                                <td>
+                                <td id="order-action-container-{{ $item->id }}">
                                     @if ($item->status == 2)
                                         <a href="/costemerconfirm/{{ $item->id }}" class="btn btn-sm btn-beer-primary">
                                             <i class="fa-solid fa-circle-check me-1"></i>
@@ -123,3 +127,85 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    let initialized = false;
+
+    function initCustomerOrdersRealtime() {
+        if (initialized) return;
+        if (typeof window.Echo === 'undefined') {
+            setTimeout(initCustomerOrdersRealtime, 150);
+            return;
+        }
+
+        initialized = true;
+        console.log('[RealTime Orders] Echo detected, setting up customer order channels...');
+
+        const orderRows = document.querySelectorAll('.order-live-row');
+        orderRows.forEach(function (row) {
+            const orderId = row.getAttribute('data-order-id');
+            if (!orderId) return;
+
+            const channel = window.Echo.private(`order.${orderId}`);
+
+            const handleStatusUpdate = function (e) {
+                console.log(`[RealTime] Order #${orderId} status updated:`, e);
+
+                // 1. Highlight row
+                row.style.transition = 'background-color 0.5s ease';
+                row.style.backgroundColor = '#fef3c7';
+                setTimeout(() => {
+                    row.style.backgroundColor = '';
+                }, 2500);
+
+                // 2. Update status badge
+                const statusContainer = document.getElementById(`order-status-container-${orderId}`);
+                if (statusContainer) {
+                    let badgeHtml = '';
+                    const st = String(e.status);
+                    if (st === '0') {
+                        badgeHtml = '<span class="badge-order-status badge-status-pending"><i class="fa-solid fa-clock me-1"></i> With Seller</span>';
+                    } else if (st === '1') {
+                        badgeHtml = '<span class="badge-order-status badge-status-processing"><i class="fa-solid fa-truck me-1"></i> With Delivery Corp</span>';
+                    } else if (st === '2') {
+                        badgeHtml = '<span class="badge-order-status badge-status-processing"><i class="fa-solid fa-person-walking-luggage me-1"></i> With Customer</span>';
+                    } else if (st === '3') {
+                        badgeHtml = '<span class="badge-order-status badge-status-completed"><i class="fa-solid fa-circle-check me-1"></i> Order Finished</span>';
+                    } else {
+                        badgeHtml = `<span class="badge-order-status badge-status-pending">${e.status_label || e.status}</span>`;
+                    }
+                    statusContainer.innerHTML = badgeHtml;
+                }
+
+                // 3. Update action button dynamically
+                const actionContainer = document.getElementById(`order-action-container-${orderId}`);
+                if (actionContainer) {
+                    if (String(e.status) === '2') {
+                        actionContainer.innerHTML = `
+                            <a href="/costemerconfirm/${orderId}" class="btn btn-sm btn-beer-primary">
+                                <i class="fa-solid fa-circle-check me-1"></i> Confirm Receipt
+                            </a>
+                        `;
+                    } else {
+                        actionContainer.innerHTML = '<span class="text-muted small">&mdash;</span>';
+                    }
+                }
+            };
+
+            channel.listen('.order.status.updated', handleStatusUpdate);
+            channel.listen('order.status.updated', handleStatusUpdate);
+            channel.listen('OrderStatusUpdatedRealtimeEvent', handleStatusUpdate);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCustomerOrdersRealtime);
+    } else {
+        initCustomerOrdersRealtime();
+    }
+    window.addEventListener('echo:ready', initCustomerOrdersRealtime);
+})();
+</script>
+@endpush

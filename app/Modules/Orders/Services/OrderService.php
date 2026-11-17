@@ -394,6 +394,20 @@ class OrderService implements OrderCatalogInterface
                 // Read-after-write consistency: pin user to primary connection
                 app(\App\Services\Database\ReadAfterWriteManager::class)->pinUser($user->id);
 
+                // Asynchronous RabbitMQ email dispatch (non-blocking)
+                try {
+                    \App\Jobs\SendOrderConfirmationEmailJob::dispatch($order)->onQueue('order_emails');
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::error('Failed to dispatch order email to RabbitMQ: ' . $e->getMessage());
+                }
+
+                // Instant WebSockets broadcast to Admin Dashboard
+                try {
+                    broadcast(new \App\Modules\Orders\Events\OrderCreatedRealtimeEvent($order));
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::error('Failed to broadcast OrderCreatedRealtimeEvent: ' . $e->getMessage());
+                }
+
                 return $order;
             }
 
@@ -457,6 +471,13 @@ class OrderService implements OrderCatalogInterface
 
         event(new OrderStatusUpdatedEvent($order, $newStatus));
 
+        // Instant WebSockets broadcast to customer and admin
+        try {
+            broadcast(new \App\Modules\Orders\Events\OrderStatusUpdatedRealtimeEvent($order, $newStatus));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Failed to broadcast OrderStatusUpdatedRealtimeEvent: ' . $e->getMessage());
+        }
+
         return $order->fresh(['orderParts.orderDetails.product', 'user:id,name,email']);
     }
 
@@ -483,6 +504,9 @@ class OrderService implements OrderCatalogInterface
      */
     public function getSellerOrderParts(int $sellerId, int $perPage = 10)
     {
-        return OrderPart::with(['order', 'orderDetails.product'])->where('seller_id', $sellerId)->paginate($perPage);
+        return OrderPart::with(['order', 'orderDetails.product'])
+            ->where('seller_id', $sellerId)
+            ->latest('id')
+            ->paginate($perPage);
     }
 }

@@ -45,6 +45,7 @@ Route::get('/checkout', [MainController::class, 'CheckOut'])->middleware('auth')
 Route::post('/storeorder', [MainController::class, 'StoreOrder'])->middleware('auth');
 
 Route::get('/showuserorders', [MainController::class, 'ShowUsersOrders'])->middleware('auth');
+Route::get('/orders', [MainController::class, 'ShowUsersOrders'])->middleware('auth');
 Route::get('/costemerconfirm/{orderid}', [MainController::class, 'ConfirmFinishedOrders'])->middleware('auth');
 
 
@@ -68,6 +69,7 @@ Route::get('/sellerconfirm/{orderpartid}', [MainController::class, 'SellerConfir
 
 ///////////admin section
 Route::get('/showdash', [MainController::class,'ShowDash'])->middleware('auth','customadminauth')->name('showdash');
+Route::get('/admin/dashboard', [MainController::class, 'ShowDash'])->middleware('auth', 'customadminauth')->name('admin.dashboard');
 
 Route::get('/showusers/{role}', [MainController::class, 'ShowUsers'])->middleware('auth','customadminauth');
 Route::get('/mainorders', [MainController::class, 'MainOrders'])->middleware('auth','customadminauth');

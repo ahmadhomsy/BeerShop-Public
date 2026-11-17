@@ -158,6 +158,25 @@ services:
       CACHE_DRIVER: redis
       INVENTORY_GRPC_HOST: inventory_service
       INVENTORY_GRPC_PORT: 50051
+      QUEUE_CONNECTION: rabbitmq
+      BROADCAST_DRIVER: pusher
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-beershop_rabbit}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit_password}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_QUEUE: order_emails
+      PUSHER_APP_ID: ${PUSHER_APP_ID:-beershop_app_id}
+      PUSHER_APP_KEY: ${PUSHER_APP_KEY:-beershop_app_key}
+      PUSHER_APP_SECRET: ${PUSHER_APP_SECRET:-beershop_app_secret}
+      PUSHER_HOST: soketi
+      PUSHER_PORT: 6001
+      PUSHER_SCHEME: http
+      MAIL_MAILER: ${MAIL_MAILER:-smtp}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-orders@beershop.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-BeerShop}
     volumes:
       - ./:/var/www
     networks:
@@ -174,6 +193,10 @@ services:
       db_inventory:
         condition: service_healthy
       inventory_service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      soketi:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "php -r 'echo \"ok\";'"]
@@ -254,6 +277,25 @@ services:
       CACHE_DRIVER: redis
       INVENTORY_GRPC_HOST: inventory_service
       INVENTORY_GRPC_PORT: 50051
+      QUEUE_CONNECTION: rabbitmq
+      BROADCAST_DRIVER: pusher
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-beershop_rabbit}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit_password}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_QUEUE: order_emails
+      PUSHER_APP_ID: ${PUSHER_APP_ID:-beershop_app_id}
+      PUSHER_APP_KEY: ${PUSHER_APP_KEY:-beershop_app_key}
+      PUSHER_APP_SECRET: ${PUSHER_APP_SECRET:-beershop_app_secret}
+      PUSHER_HOST: soketi
+      PUSHER_PORT: 6001
+      PUSHER_SCHEME: http
+      MAIL_MAILER: ${MAIL_MAILER:-smtp}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-orders@beershop.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-BeerShop}
     volumes:
       - ./:/var/www
     networks:
@@ -269,6 +311,118 @@ services:
         condition: service_healthy
       inventory_service:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      soketi:
+        condition: service_healthy
+
+  # 9. RabbitMQ Message Broker
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: beershop_rabbitmq
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-beershop_rabbit}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-rabbit_password}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - beershop_net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  # 10. Soketi WebSockets Server (Pusher-compatible, Self-Hosted)
+  soketi:
+    image: quay.io/soketi/soketi:1.6-16-alpine
+    container_name: beershop_soketi
+    restart: unless-stopped
+    ports:
+      - "6001:6001"
+    environment:
+      SOKETI_DEBUG: "1"
+      SOKETI_DEFAULT_APP_ID: ${PUSHER_APP_ID:-beershop_app_id}
+      SOKETI_DEFAULT_APP_KEY: ${PUSHER_APP_KEY:-beershop_app_key}
+      SOKETI_DEFAULT_APP_SECRET: ${PUSHER_APP_SECRET:-beershop_app_secret}
+      SOKETI_ADAPTER_REDIS_HOST: redis
+      SOKETI_ADAPTER_REDIS_PORT: 6379
+    networks:
+      - beershop_net
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:6001/ready || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # 11. Mailpit (Local SMTP Server & Web UI for Testing)
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: beershop_mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - beershop_net
+
+  # 12. Dedicated Order Queue Worker (Independent Background Daemon)
+  order_queue_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: beershop_order_queue_worker
+    restart: unless-stopped
+    command: php artisan queue:work rabbitmq --queue=order_emails --tries=3 --delay=5 --timeout=60
+    working_dir: /var/www
+    environment:
+      DB_HOST: db_main
+      DB_READ_HOST: db_replica
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-aboodm4_beershop}
+      DB_USERNAME: ${DB_USERNAME:-beershop_user}
+      DB_PASSWORD: ${DB_PASSWORD:-beershop_password}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_DRIVER: redis
+      QUEUE_CONNECTION: rabbitmq
+      BROADCAST_DRIVER: pusher
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-beershop_rabbit}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit_password}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_QUEUE: order_emails
+      PUSHER_APP_ID: ${PUSHER_APP_ID:-beershop_app_id}
+      PUSHER_APP_KEY: ${PUSHER_APP_KEY:-beershop_app_key}
+      PUSHER_APP_SECRET: ${PUSHER_APP_SECRET:-beershop_app_secret}
+      PUSHER_HOST: soketi
+      PUSHER_PORT: 6001
+      PUSHER_SCHEME: http
+      MAIL_MAILER: ${MAIL_MAILER:-smtp}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-orders@beershop.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-BeerShop}
+    volumes:
+      - ./:/var/www
+    networks:
+      - beershop_net
+    depends_on:
+      app:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
 networks:
   beershop_net:
@@ -279,3 +433,4 @@ volumes:
   db_replica_data:
   db_inventory_data:
   redis_data:
+  rabbitmq_data:
