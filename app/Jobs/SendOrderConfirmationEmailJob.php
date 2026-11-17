@@ -64,9 +64,22 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
             return;
         }
 
-        Mail::to($order->email)->send(new OrderConfirmationMail($order));
+        // 1. Deliver to local Mailpit (for local test inspection and Docker UI at http://localhost:8025)
+        try {
+            Mail::mailer('mailpit')->to($order->email)->send(new OrderConfirmationMail($order));
+            Log::info("Successfully mirrored order confirmation email to Mailpit for Order #{$order->id}");
+        } catch (\Throwable $e) {
+            Log::warning("Mailpit mirroring skipped: " . $e->getMessage());
+        }
 
-        Log::info("Successfully sent order confirmation email for Order #{$order->id} to {$order->email}");
+        // 2. Deliver via Real Gmail SMTP (external SMTP delivery)
+        try {
+            Mail::mailer('smtp')->to($order->email)->send(new OrderConfirmationMail($order));
+            Log::info("Successfully sent real order confirmation email via Gmail SMTP for Order #{$order->id} to {$order->email}");
+        } catch (\Throwable $e) {
+            Log::error("Failed to deliver confirmation email via primary Gmail SMTP: " . $e->getMessage());
+            throw $e;
+        }
     }
 
     /**

@@ -173,10 +173,15 @@ services:
       PUSHER_PORT: 6001
       PUSHER_SCHEME: http
       MAIL_MAILER: ${MAIL_MAILER:-smtp}
-      MAIL_HOST: ${MAIL_HOST:-mailpit}
-      MAIL_PORT: ${MAIL_PORT:-1025}
-      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-orders@beershop.local}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-tls}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-abdullrazak.moj@gmail.com}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-BeerShop}
+      MAILPIT_HOST: ${MAILPIT_HOST:-mailpit}
+      MAILPIT_PORT: ${MAILPIT_PORT:-1025}
     volumes:
       - ./:/var/www
     networks:
@@ -292,10 +297,15 @@ services:
       PUSHER_PORT: 6001
       PUSHER_SCHEME: http
       MAIL_MAILER: ${MAIL_MAILER:-smtp}
-      MAIL_HOST: ${MAIL_HOST:-mailpit}
-      MAIL_PORT: ${MAIL_PORT:-1025}
-      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-orders@beershop.local}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-tls}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-abdullrazak.moj@gmail.com}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-BeerShop}
+      MAILPIT_HOST: ${MAILPIT_HOST:-mailpit}
+      MAILPIT_PORT: ${MAILPIT_PORT:-1025}
     volumes:
       - ./:/var/www
     networks:
@@ -410,10 +420,15 @@ services:
       PUSHER_PORT: 6001
       PUSHER_SCHEME: http
       MAIL_MAILER: ${MAIL_MAILER:-smtp}
-      MAIL_HOST: ${MAIL_HOST:-mailpit}
-      MAIL_PORT: ${MAIL_PORT:-1025}
-      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-orders@beershop.local}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-tls}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-abdullrazak.moj@gmail.com}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-BeerShop}
+      MAILPIT_HOST: ${MAILPIT_HOST:-mailpit}
+      MAILPIT_PORT: ${MAILPIT_PORT:-1025}
     volumes:
       - ./:/var/www
     networks:

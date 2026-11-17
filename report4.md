@@ -75,8 +75,11 @@ flowchart TD
 * **وظيفة إرسال البريد (`App\Jobs\SendOrderConfirmationEmailJob`)**:
   * تنفّذ الواجهة `ShouldQueue` وتتصل بقناة `rabbitmq`.
   * يتم استدعاؤها فور حفظ الطلب في `OrderService::create` دون انتظار إرسال البريد الخارجي.
-* **قالب البريد الإلكتروني (`App\Mail\OrderCreatedMail`)**:
-  * يرسل رسالة HTML منسقة تحتوي على تفاصيل المنتجات والأسعار إلى بريد الزبون والتاجر.
+  * **الإرسال المزدوج المتزامن (Dual Simultaneous Delivery):** ترسل إيميل التأكيد بشكل متزامن إلى:
+    1. **خدمة البريد الحقيقية الخارجية (Gmail SMTP):** عبر `smtp.gmail.com:587` باستخدام تشفير TLS وحساب Google App Password لتصل الرسالة فعلياً لصندوق بريد الزبون الخارجي.
+    2. **خدمة Mailpit المحلية في Docker:** عبر `mailpit:1025` لمعاينة وفحص الإيميلات فورياً عبر المتصفح على الرابط `http://localhost:8025` دون الحاجة لفتح بريد شخصي.
+* **قالب البريد الإلكتروني (`App\Mail\OrderConfirmationMail`)**:
+  * يرسل رسالة HTML منسقة تحتوي على تفاصيل المنتجات والأسعار إلى بريد الزبون.
 
 ### 3.2 أحداث البث المباشر (Real-Time Events & WebSockets)
 تم إنشاء حدثين رئيسيين ينفذان الواجهة `ShouldBroadcastNow`:
