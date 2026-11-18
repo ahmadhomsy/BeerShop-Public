@@ -394,11 +394,30 @@ class OrderService implements OrderCatalogInterface
                 // Read-after-write consistency: pin user to primary connection
                 app(\App\Services\Database\ReadAfterWriteManager::class)->pinUser($user->id);
 
-                // Asynchronous RabbitMQ email dispatch (non-blocking)
+                // Transactional Outbox Pattern: Record event in database to guarantee zero message loss
+                $outboxMessage = \App\Models\OutboxMessage::create([
+                    'event_type'     => 'order.confirmation_email',
+                    'aggregate_type' => 'Order',
+                    'aggregate_id'   => $order->id,
+                    'payload'        => [
+                        'order_id' => $order->id,
+                        'email'    => $order->email,
+                    ],
+                    'status'         => \App\Models\OutboxMessage::STATUS_PENDING,
+                ]);
+
+                // Asynchronous RabbitMQ email dispatch with Publisher Confirms
                 try {
-                    \App\Jobs\SendOrderConfirmationEmailJob::dispatch($order)->onQueue('order_emails');
+                    \App\Jobs\SendOrderConfirmationEmailJob::dispatch($order, $outboxMessage->id)->onQueue('order_emails');
+                    $outboxMessage->update([
+                        'status'       => \App\Models\OutboxMessage::STATUS_PUBLISHED,
+                        'published_at' => now(),
+                    ]);
                 } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::error('Failed to dispatch order email to RabbitMQ: ' . $e->getMessage());
+                    \Illuminate\Support\Facades\Log::error('RabbitMQ broker unavailable. Message preserved in Outbox: ' . $e->getMessage());
+                    $outboxMessage->update([
+                        'last_error' => $e->getMessage(),
+                    ]);
                 }
 
                 // Instant WebSockets broadcast to Admin Dashboard

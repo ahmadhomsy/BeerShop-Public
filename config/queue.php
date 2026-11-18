@@ -106,7 +106,7 @@ return [
                     'auto_delete' => false,
                 ],
             ],
-            'worker' => env('RABBITMQ_WORKER', 'default'),
+            'worker' => env('RABBITMQ_WORKER', \App\Services\Queue\RabbitMQConfirmedQueue::class),
             'after_commit' => true,
         ],
 

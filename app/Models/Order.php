@@ -18,6 +18,11 @@ class Order extends Model
         'user_id',
         'total',
         'status',
+        'confirmation_email_sent_at',
+    ];
+
+    protected $casts = [
+        'confirmation_email_sent_at' => 'datetime',
     ];
 
     public function user()

@@ -4,11 +4,13 @@ namespace App\Jobs;
 
 use App\Mail\OrderConfirmationMail;
 use App\Models\Order;
+use App\Models\OutboxMessage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -18,6 +20,7 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public Order $order;
+    public ?int $outboxId = null;
 
     /**
      * The number of times the job may be attempted.
@@ -43,14 +46,15 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
     /**
      * Create a new job instance.
      */
-    public function __construct(Order $order)
+    public function __construct(Order $order, ?int $outboxId = null)
     {
         $this->order = $order;
+        $this->outboxId = $outboxId;
         $this->onQueue('order_emails');
     }
 
     /**
-     * Execute the job.
+     * Execute the job with Idempotency and Deduplication safeguards.
      */
     public function handle(): void
     {
@@ -64,21 +68,62 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
             return;
         }
 
-        // 1. Deliver to local Mailpit (for local test inspection and Docker UI at http://localhost:8025)
-        try {
-            Mail::mailer('mailpit')->to($order->email)->send(new OrderConfirmationMail($order));
-            Log::info("Successfully mirrored order confirmation email to Mailpit for Order #{$order->id}");
-        } catch (\Throwable $e) {
-            Log::warning("Mailpit mirroring skipped: " . $e->getMessage());
+        // 1. Idempotency Check (Deduplication)
+        // If the confirmation email has already been dispatched/sent for this order, skip duplicate delivery!
+        if ($order->confirmation_email_sent_at !== null) {
+            Log::info("[Deduplication] Confirmation email was already delivered for Order #{$order->id} at {$order->confirmation_email_sent_at}. Skipping redundant send.");
+
+            if ($this->outboxId) {
+                OutboxMessage::where('id', $this->outboxId)->update([
+                    'status'       => OutboxMessage::STATUS_PUBLISHED,
+                    'published_at' => now(),
+                ]);
+            }
+            return;
         }
 
-        // 2. Deliver via Real Gmail SMTP (external SMTP delivery)
+        // 2. Concurrency Control (Atomic Lock)
+        // Ensure that even if duplicate queue workers pick up the same job, only one can execute
+        $lockKey = "order_email_lock_{$order->id}";
+        $lock = Cache::lock($lockKey, 30);
+
+        if (!$lock->get()) {
+            Log::warning("[Deduplication] Concurrent email delivery in progress for Order #{$order->id}. Skipping redundant attempt.");
+            return;
+        }
+
         try {
-            Mail::mailer('smtp')->to($order->email)->send(new OrderConfirmationMail($order));
-            Log::info("Successfully sent real order confirmation email via Gmail SMTP for Order #{$order->id} to {$order->email}");
-        } catch (\Throwable $e) {
-            Log::error("Failed to deliver confirmation email via primary Gmail SMTP: " . $e->getMessage());
-            throw $e;
+            // 3. Deliver to local Mailpit (for local test inspection and Docker UI at http://localhost:8025)
+            try {
+                Mail::mailer('mailpit')->to($order->email)->send(new OrderConfirmationMail($order));
+                Log::info("Successfully mirrored order confirmation email to Mailpit for Order #{$order->id}");
+            } catch (\Throwable $e) {
+                Log::warning("Mailpit mirroring skipped: " . $e->getMessage());
+            }
+
+            // 4. Deliver via Real Gmail SMTP (external SMTP delivery)
+            try {
+                Mail::mailer('smtp')->to($order->email)->send(new OrderConfirmationMail($order));
+                Log::info("Successfully sent real order confirmation email via Gmail SMTP for Order #{$order->id} to {$order->email}");
+            } catch (\Throwable $e) {
+                Log::error("Failed to deliver confirmation email via primary Gmail SMTP: " . $e->getMessage());
+                throw $e;
+            }
+
+            // 5. Mark email timestamp on the order to guarantee Idempotency
+            $order->update([
+                'confirmation_email_sent_at' => now(),
+            ]);
+
+            // 6. Update OutboxMessage status if associated with Outbox record
+            if ($this->outboxId) {
+                OutboxMessage::where('id', $this->outboxId)->update([
+                    'status'       => OutboxMessage::STATUS_PUBLISHED,
+                    'published_at' => now(),
+                ]);
+            }
+        } finally {
+            $lock->release();
         }
     }
 
@@ -93,6 +138,13 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
             'email'    => $this->order->email,
             'error'    => $exception ? $exception->getMessage() : 'Unknown error',
         ]);
+
+        if ($this->outboxId) {
+            OutboxMessage::where('id', $this->outboxId)->update([
+                'status'     => OutboxMessage::STATUS_FAILED,
+                'last_error' => $exception ? $exception->getMessage() : 'Max tries reached',
+            ]);
+        }
 
         try {
             \Illuminate\Support\Facades\Queue::connection('rabbitmq')->pushRaw(json_encode([
@@ -109,4 +161,3 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
         }
     }
 }
-

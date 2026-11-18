@@ -81,6 +81,28 @@ flowchart TD
 * **قالب البريد الإلكتروني (`App\Mail\OrderConfirmationMail`)**:
   * يرسل رسالة HTML منسقة تحتوي على تفاصيل المنتجات والأسعار إلى بريد الزبون.
 
+### 3.1.1 تأكيد النشر في RabbitMQ (Publisher Confirms Mode)
+* **المشكلة الهندسية:** في الوضع الافتراضي لـ AMQP، يقوم الناشر (Laravel) بإلقاء الرسالة على السيرفر ولا ينتظر تأكيد استلامها، فإذا انقطع الاتصال أو امتلأت الذاكرة قد تضيع الرسالة دون أن يعلم الناشر.
+* **الحل المنفذ (`App\Services\Queue\RabbitMQConfirmedQueue`):**
+  * تم إنشاء فئة طابور مخصصة تفعل وضع `confirm_select()` على قناة AMQP.
+  * عند نشر الرسالة، تنتظر القناة تأكيداً متزامناً (`basic.ack`) من وسيط RabbitMQ يثبت كتابة الرسالة وحفظها في الطابور الدائم (Durable Queue) قبل متابعة التنفيذ.
+  * في حال رفض السيرفر للرسالة (`basic.nack`) أو حدوث مهلة زمنية، يتم إطلاق استثناء فوراً ليتم حفظ الرسالة في جدول الـ Outbox.
+
+### 3.1.2 منع تكرار الرسائل ومعالجة التزامن (Idempotent Consumer & Deduplication)
+* **المشكلة الهندسية:** عند إعادة تشغيل الخدمات أو حدوث انقطاع شبكة أثناء إرسال الـ ACK، قد يُعاد إرسال الرسالة من الطابور (At-Least-Once Delivery)، مما يؤدي لإرسال إيميلات مكررة ومزعجة للزبون.
+* **الحل المنفذ في `SendOrderConfirmationEmailJob`:**
+  1. **التحقق من حالة الطلب (Idempotency Check):** فحص حقل `confirmation_email_sent_at` في جدول `orders`؛ إذا كان الحقل مسجلاً مسبقاً، يتم تجاوز الإرسال فوراً وتسجيل:
+     `[Deduplication] Confirmation email already sent for Order #X. Skipping redundant send.`
+  2. **القفل الذري (Atomic Lock):** استخدام `Cache::lock("order_email_lock_{$order->id}", 30)` لمنع أي تضارب بين أكثر من Worker في حال سحب نفس الوظيفة في نفس اللحظة.
+  3. **تسجيل طابع الإرسال:** فور نجاح الإرسال يتم حفظ الطابع الزمني `confirmation_email_sent_at = now()`.
+
+### 3.1.3 نمط صندوق الصادر الموزع (Transactional Outbox Pattern)
+* **المشكلة الهندسية:** في حال انهيار أو توقف خادم RabbitMQ بالكامل لحظة إتمام الزبون لطلبه، سيفشل الاتصال بالوسيط وتضيع الرسالة الجديدة.
+* **الحل المنفذ:**
+  1. **جدول `outbox_messages`:** عند إتمام الطلب في `OrderService`، يتم إنشاء سجل للحدث بحالة `pending` داخل قاعدة بيانات MySQL.
+  2. **المحاولة الفورية:** يحاول النظام نشر الحدث فوراً في RabbitMQ؛ إن نجح يُعلّم السجل كـ `published`. وإن فشل لانقطاع الوسيط، يتم التقاط الخطأ مع بقاء السجل كـ `pending` دون أن ينهار طلب الزبون.
+  3. **مُرحّل الصندوق الصادر (`php artisan outbox:relay`):** أمر كونسول يقوم بفحص كافة الرسائل المعلقة وإعادة نشرها في RabbitMQ مع ميزة Publisher Confirms فور عودة الوسيط للعمل.
+
 ### 3.2 أحداث البث المباشر (Real-Time Events & WebSockets)
 تم إنشاء حدثين رئيسيين ينفذان الواجهة `ShouldBroadcastNow`:
 1. **`OrderCreatedRealtimeEvent`**:
@@ -424,13 +446,37 @@ python tests/Proof/test_all_order_pages_memory.py
 
 ---
 
+### اختبار 9: إثبات تأكيد النشر ومنع التكرار (Outbox + Confirms + Deduplication)
+**الهدف:** فحص تأكيد النشر المتزامن مع وسيط RabbitMQ (Publisher Confirms)، ومنع إرسال أي إيميل مكرر للطلب الواحد (Idempotent Deduplication)، والتأكد من ترحيل رسائل الصندوق الصادر:
+```bash
+docker compose exec -T app php tests/Proof/test_outbox_confirms_deduplication.php
+```
+* **النتيجة المتوقعة:**
+  * `[SUCCESS] Publisher Confirms enabled! Message ACK confirmed by RabbitMQ broker.`
+  * `[SUCCESS] Deduplication confirmed! Redundant email dispatch was safely blocked.`
+  * `[SUCCESS] Outbox message transitioned to 'published'`
+
+---
+
+### اختبار 10: محاكاة انهيار وسيط RabbitMQ واستعادة الرسائل (Outbox Outage Recovery)
+**الهدف:** إيقاف حاوية RabbitMQ تماماً، إجراء طلب جديد والتحقق من حفظه في جدول الصندوق الصادر (Outbox) دون توقف النظام، ثم تشغيل الوسيط وترحيل كافة الرسائل بنجاح:
+```bash
+python tests/Proof/test_rabbitmq_outage_simulation.py
+```
+* **النتيجة المتوقعة:**
+  * `SUCCESS: ZERO MESSAGES LOST DURING RABBITMQ DOWNTIME!`
+
+---
+
 ## 7. ملخص النتائج والجاهزية للمناقشة (Deliverables Summary)
 
-| المتطلب من الوثيقة `04.pdf` | حالة الإنجاز | آلية الإثبات والاختبار |
+| المتطلب من الوثيقة `04.pdf` ومفاهيم المرونة المتقدمة | حالة الإنجاز | آلية الإثبات والاختبار |
 | :--- | :---: | :--- |
 | **نشر الحدث في RabbitMQ دون انتظار المستخدم** | **مكتمل 100%** | وظيفة `SendOrderConfirmationEmailJob` على طابور `order_emails` عبر RabbitMQ |
-| **عامل مستقل يرسل بريداً حقيقياً** | **مكتمل 100%** | حاوية `beershop_order_queue_worker` وإرسال البريد لخدمة Mailpit (:8025) |
-| **عدم ضياع الرسائل عند توقف العامل** | **مكتمل 100%** | اختبار `test_queue_durability_proof.py` (إيقاف العامل وإعادة تشغيله) |
+| **عامل مستقل يرسل بريداً حقيقياً** | **مكتمل 100%** | حاوية `beershop_order_queue_worker` وإرسال البريد لـ Gmail SMTP و Mailpit متزامناً |
+| **تأكيد النشر المتزامن (Publisher Confirms)** | **مكتمل 100%** | `RabbitMQConfirmedQueue` وتأكيد استلام الوسيط عبر `basic.ack` |
+| **منع تكرار الإرسال (Idempotent Consumer)** | **مكتمل 100%** | قفل ذري وحقل `confirmation_email_sent_at` واختبار `test_outbox_confirms_deduplication.php` |
+| **صندوق الصادر عند انهيار الوسيط (Outbox Pattern)** | **مكتمل 100%** | جدول `outbox_messages` وأمر `outbox:relay` واختبار `test_rabbitmq_outage_simulation.py` |
 | **طابور مخصص للرسائل الفاشلة (DLQ)** | **مكتمل 100%** | طابور `order_emails_dlq` واختبار `test_dlq_proof.py` |
 | **متابعة الزبون لحالة طلبه لحظياً دون تحديث** | **مكتمل 100%** | قناة `private-order.{id}` وتحديث الشارات والأزرار ديناميكياً |
 | **ظهور الطلب فوراً في لوحة المسؤول دون تحديث** | **مكتمل 100%** | قناة `private-admin.orders` في `/showdash` و `/mainorders` |
