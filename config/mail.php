@@ -37,13 +37,34 @@ return [
         'smtp' => [
             'transport' => 'smtp',
             'url' => env('MAIL_URL'),
-            'host' => env('MAIL_HOST', 'smtp.mailgun.org'),
-            'port' => env('MAIL_PORT', 587),
+            'host' => env('MAIL_HOST', 'smtp.gmail.com'),
+            'port' => (int) env('MAIL_PORT', 587),
             'encryption' => env('MAIL_ENCRYPTION', 'tls'),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => null,
+            'timeout' => 15,
             'local_domain' => env('MAIL_EHLO_DOMAIN'),
+        ],
+
+        'gmail' => [
+            'transport' => 'smtp',
+            'host' => env('GMAIL_HOST', 'smtp.gmail.com'),
+            'port' => (int) env('GMAIL_PORT', 587),
+            'encryption' => env('GMAIL_ENCRYPTION', 'tls'),
+            'username' => env('GMAIL_USERNAME', env('MAIL_USERNAME')),
+            'password' => env('GMAIL_PASSWORD', env('MAIL_PASSWORD')),
+            'timeout' => 15,
+            'local_domain' => env('MAIL_EHLO_DOMAIN'),
+        ],
+
+        'mailpit' => [
+            'transport' => 'smtp',
+            'host' => env('MAILPIT_HOST', 'mailpit'),
+            'port' => (int) env('MAILPIT_PORT', 1025),
+            'encryption' => null,
+            'username' => null,
+            'password' => null,
+            'timeout' => 5,
         ],
 
         'ses' => [

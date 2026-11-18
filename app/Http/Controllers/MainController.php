@@ -305,38 +305,39 @@ class MainController extends Controller
 
     public function ShowOrders() {
         $user_id = auth()->user()->id;
-        $orderparts = $this->orderCatalog->getSellerOrderParts($user_id, 5);
-        $orderdetails = OrderDetail::with(['product', 'orderpart'])->get();
+        $orderparts = $this->orderCatalog->getSellerOrderParts($user_id, 10);
+        $orderpartIds = $orderparts->pluck('id');
+        $orderdetails = OrderDetail::with(['product', 'orderpart'])->whereIn('orderpart_id', $orderpartIds)->get();
 
-        return view('seller.orders', [ 'orderparts'=>$orderparts, 'orderdetails'=>$orderdetails]);
+        return view('seller.orders', [ 'orderparts' => $orderparts, 'orderdetails' => $orderdetails ]);
     }
 
 
 
     public function SellerConfirm($orderpartid) {
         $orderpart = OrderPart::find($orderpartid);
-
-        $orders = Order::all();
-        $order = null;
-        foreach ($orders as $item) {
-            if($orderpart->order_id === $item->id) {
-                $order = Order::find($item->id);
-                break;
-            }
+        if (!$orderpart) {
+            return redirect('/showorders');
         }
 
-        //change orderpart status
+        $order = Order::find($orderpart->order_id);
+
+        // Change orderpart status
         $orderpart->status = '1';
         $orderpart->save();
 
-        //change order status
-        $allorderpartsconfirmed = OrderPart::where('order_id',$order->id)->where('status', '1')->get();
-        $allorderparts = OrderPart::where('order_id',$order->id)->get();
-        if($allorderparts->count() === $allorderpartsconfirmed->count()) {
-            $order->status = '1';
-            $order->save();
+        // Change order status if all order parts are confirmed
+        $allpartsCount = OrderPart::where('order_id', $orderpart->order_id)->count();
+        $confirmedPartsCount = OrderPart::where('order_id', $orderpart->order_id)->where('status', '1')->count();
+        if ($order) {
+            if ($allpartsCount > 0 && $allpartsCount === $confirmedPartsCount) {
+                $order->status = '1';
+                $order->save();
+            }
+            try {
+                broadcast(new \App\Modules\Orders\Events\OrderStatusUpdatedRealtimeEvent($order, (string) $order->status));
+            } catch (\Throwable $e) {}
         }
-
 
         return redirect('/showorders');
     }
@@ -345,22 +346,13 @@ class MainController extends Controller
 
 
     public function Showdash() {
+        $completedordersCount = Order::where('status', '3')->count();
+        $uncompletedordersCount = Order::whereIn('status', ['0', '1', '2'])->count();
+        $allordersCount = Order::count();
 
+        $productsinusercarts = (int) Cart::sum('quantity');
 
-        $completedorders = Order::where('status', 3)->get();
-        $uncompletedorders = Order::where('status', 1)->Orwhere('status', 2)->get();
-
-        $carts = Cart::all();
-        $productsinusercarts=0;
-        foreach ($carts as $item) {
-            $productsinusercarts += $item->quantity;
-        }
-
-        $products=0;
-        $allproducts = Product::all();
-        foreach ($allproducts as $item) {
-            $products += ($item->quantity ?? 0);
-        }
+        $products = Product::count();
         if ($products > 0) {
             $cartspercnum = $productsinusercarts / $products;
             $numberString = strval($cartspercnum);
@@ -377,44 +369,67 @@ class MainController extends Controller
             $acartsperc = '0';
         }
 
+        $completedOrdersTotalSum = (float) Order::where('status', '3')->sum('total');
+        $totalpriceordersdrive = $completedordersCount * 15;
+        $totalpriceorders = max(0, $completedOrdersTotalSum - $totalpriceordersdrive);
 
-        $totalpriceorders=0;
-        $totalpriceordersdrive=0;
-        foreach ($completedorders as $item) {
-            $totalpriceorders += $item->total -15;
-            $totalpriceordersdrive += 15;
-        }
+        $sellersCount = User::where('role', 'seller')->count();
+        $costemersCount = User::where('role', 'user')->count();
 
+        $categoriesCount = Category::count();
+        $productsCount = Product::count();
 
-
-        $allorders = Order::all();
-        $allpartorders = OrderPart::all();
-
-        $sellers = User::where('role', 'seller')->get();
-        $costemers = User::where('role', 'user')->get();
-
-
-
-        $allcategories = Category::all();
-        $allsecondcategories = SecondCategory::all();
-
-        if(count($allorders) === 0)
-        {
-            $completeper = 0;
-        }
-        else {
-            $completeper = $completedorders->count() / $allorders->count();
-        }
-
+        $completeper = ($allordersCount > 0) ? round(($completedordersCount / $allordersCount) * 100, 2) : 0;
 
         $lastuserordered = Order::orderByDesc('created_at')->take(10)->get();
 
-        return view('admin.dashboard', ['completedorders'=>$completedorders, 'completeper'=>$completeper,
-        'uncompletedorders'=>$uncompletedorders, 'productsinusercarts'=>$productsinusercarts,
-        'totalpriceorders'=>$totalpriceorders, 'totalpriceordersdrive'=>$totalpriceordersdrive,
-        'bcartsperc'=>$bcartsperc, 'acartsperc'=>$acartsperc, 'sellers'=>$sellers, 'costemers'=>$costemers,
-        'allcategories'=>$allcategories, 'allproducts'=>$allproducts,
-        'lastuserordered'=>$lastuserordered]);
+        // Wrap counts in lightweight Countable objects so blade expressions like $completedorders->count() work without loading thousands of records
+        $completedorders = new class($completedordersCount) implements \Countable {
+            private int $c;
+            public function __construct(int $c) { $this->c = $c; }
+            public function count(): int { return $this->c; }
+        };
+        $uncompletedorders = new class($uncompletedordersCount) implements \Countable {
+            private int $c;
+            public function __construct(int $c) { $this->c = $c; }
+            public function count(): int { return $this->c; }
+        };
+        $sellers = new class($sellersCount) implements \Countable {
+            private int $c;
+            public function __construct(int $c) { $this->c = $c; }
+            public function count(): int { return $this->c; }
+        };
+        $costemers = new class($costemersCount) implements \Countable {
+            private int $c;
+            public function __construct(int $c) { $this->c = $c; }
+            public function count(): int { return $this->c; }
+        };
+        $allcategories = new class($categoriesCount) implements \Countable {
+            private int $c;
+            public function __construct(int $c) { $this->c = $c; }
+            public function count(): int { return $this->c; }
+        };
+        $allproducts = new class($productsCount) implements \Countable {
+            private int $c;
+            public function __construct(int $c) { $this->c = $c; }
+            public function count(): int { return $this->c; }
+        };
+
+        return view('admin.dashboard', [
+            'completedorders'       => $completedorders,
+            'completeper'           => $completeper,
+            'uncompletedorders'     => $uncompletedorders,
+            'productsinusercarts'   => $productsinusercarts,
+            'totalpriceorders'      => $totalpriceorders,
+            'totalpriceordersdrive' => $totalpriceordersdrive,
+            'bcartsperc'            => $bcartsperc,
+            'acartsperc'            => $acartsperc,
+            'sellers'               => $sellers,
+            'costemers'             => $costemers,
+            'allcategories'         => $allcategories,
+            'allproducts'           => $allproducts,
+            'lastuserordered'       => $lastuserordered,
+        ]);
     }
 
 
@@ -430,48 +445,54 @@ class MainController extends Controller
     }
 
     public function MainOrders() {
-
-        $orders = Order::paginate(10);
-        $orderparts = OrderPart::with('seller')->get();
-        return view('admin.orders', ['orders'=>$orders, 'orderparts'=>$orderparts ]);
+        $orders = Order::latest()->paginate(10);
+        $orderIds = $orders->pluck('id');
+        $orderparts = OrderPart::with('seller')->whereIn('order_id', $orderIds)->get();
+        return view('admin.orders', ['orders' => $orders, 'orderparts' => $orderparts]);
     }
+
     public function SellerOrders() {
-        $orderparts = OrderPart::with('order')->paginate(10);
-        $orderdetails = OrderDetail::with('product')->get();
+        $orderparts = OrderPart::with(['order', 'seller'])->latest()->paginate(10);
+        $orderpartIds = $orderparts->pluck('id');
+        $orderdetails = OrderDetail::with('product')->whereIn('orderpart_id', $orderpartIds)->get();
 
-        return view('admin.orderparts', ['orderparts'=>$orderparts, 'orderdetails'=>$orderdetails ]);
+        return view('admin.orderparts', ['orderparts' => $orderparts, 'orderdetails' => $orderdetails]);
     }
-    public function FinishedOrders() {
-        $orders = Order::where('status', 3)->paginate(10);
-        $orderparts = OrderPart::with('seller')->get();
-        $orderdetails = OrderDetail::with('product')->get();
 
-        return view('admin.finishedorders', ['orders'=>$orders, 'orderparts'=>$orderparts, 'orderdetails'=>$orderdetails ]);
+    public function FinishedOrders() {
+        $orders = Order::where('status', '3')->latest()->paginate(10);
+        $orderIds = $orders->pluck('id');
+        $orderparts = OrderPart::with('seller')->whereIn('order_id', $orderIds)->get();
+        $orderpartIds = $orderparts->pluck('id');
+        $orderdetails = OrderDetail::with('product')->whereIn('orderpart_id', $orderpartIds)->get();
+
+        return view('admin.finishedorders', ['orders' => $orders, 'orderparts' => $orderparts, 'orderdetails' => $orderdetails]);
     }
 
 
     public function SConfirm($orderpartid) {
         $orderpart = OrderPart::find($orderpartid);
-
-        $orders = Order::all();
-        $order = null;
-        foreach ($orders as $item) {
-            if($orderpart->order_id === $item->id) {
-                $order = Order::find($item->id);
-                break;
-            }
+        if (!$orderpart) {
+            return redirect('/sellerorders');
         }
 
-        //change orderpart status
+        $order = Order::find($orderpart->order_id);
+
+        // Change orderpart status
         $orderpart->status = '1';
         $orderpart->save();
 
-        //change order status
-        $allorderpartsconfirmed = OrderPart::where('order_id',$order->id)->where('status', '1')->get();
-        $allorderparts = OrderPart::where('order_id',$order->id)->get();
-        if($allorderparts->count() === $allorderpartsconfirmed->count()) {
-            $order->status = '1';
-            $order->save();
+        // Change order status if all order parts are confirmed
+        $allpartsCount = OrderPart::where('order_id', $orderpart->order_id)->count();
+        $confirmedPartsCount = OrderPart::where('order_id', $orderpart->order_id)->where('status', '1')->count();
+        if ($order) {
+            if ($allpartsCount > 0 && $allpartsCount === $confirmedPartsCount) {
+                $order->status = '1';
+                $order->save();
+            }
+            try {
+                broadcast(new \App\Modules\Orders\Events\OrderStatusUpdatedRealtimeEvent($order, (string) $order->status));
+            } catch (\Throwable $e) {}
         }
 
         return redirect('/sellerorders');
@@ -479,40 +500,26 @@ class MainController extends Controller
 
     public function DConfirm($orderid) {
         $order = Order::find($orderid);
-        //change order status
-        $order->status = '2';
-        $order->save();
-
-        //change orderpart status
-        $allorderparts = OrderPart::all();
-        $orderparts = OrderPart::where('order_id', $orderid)->get();
-        foreach ($allorderparts as $item) {
-            if($orderid == $item->order_id) {
-                foreach ($orderparts as $v) {
-                    $v->status = '2';
-                    $v->save();
-                }
-            }
+        if ($order) {
+            $order->status = '2';
+            $order->save();
+            OrderPart::where('order_id', $orderid)->update(['status' => '2']);
+            try {
+                broadcast(new \App\Modules\Orders\Events\OrderStatusUpdatedRealtimeEvent($order, '2'));
+            } catch (\Throwable $e) {}
         }
         return redirect('/mainorders');
     }
 
     public function CConfirm($orderid) {
         $order = Order::find($orderid);
-        //change orderpart status
-        $order->status = '3';
-        $order->save();
-
-        //change orderpart status
-        $allorderparts = OrderPart::all();
-        $orderparts = OrderPart::where('order_id', $orderid)->get();
-        foreach ($allorderparts as $item) {
-            if($orderid == $item->order_id) {
-                foreach ($orderparts as $v) {
-                    $v->status = '3';
-                    $v->save();
-                }
-            }
+        if ($order) {
+            $order->status = '3';
+            $order->save();
+            OrderPart::where('order_id', $orderid)->update(['status' => '3']);
+            try {
+                broadcast(new \App\Modules\Orders\Events\OrderStatusUpdatedRealtimeEvent($order, '3'));
+            } catch (\Throwable $e) {}
         }
         return redirect('/finishedorders');
     }
@@ -521,77 +528,65 @@ class MainController extends Controller
     public function AdminGetCostemerCarts() {
         $products = Product::all();
         $users = User::where('role', 'user')->paginate(10);
-        $carts = collect(); // Create an empty collection to store the carts
+        $userIds = $users->pluck('id');
+        $carts = Cart::whereIn('user_id', $userIds)->with('product')->get();
 
-        foreach ($users as $user) {
-            $userCarts = Cart::where('user_id', $user->id)->get();
-            $carts = $carts->concat($userCarts);
-        }
-
-        return view('admin.adminshowcostemercart', ['carts' => $carts, 'products' => $products,
-                'users'=>$users]);
+        return view('admin.adminshowcostemercart', [
+            'carts'    => $carts,
+            'products' => $products,
+            'users'    => $users,
+        ]);
     }
+
     public function AdminGetSellerCarts() {
         $products = Product::all();
         $sellers = User::where('role', 'seller')->paginate(10);
-        $carts = collect(); // Create an empty collection to store the carts
+        $sellerIds = $sellers->pluck('id');
+        $carts = Cart::whereIn('user_id', $sellerIds)->with('product')->get();
 
-        foreach ($sellers as $seller) {
-            $sellerCarts = Cart::where('user_id', $seller->id)->get();
-            $carts = $carts->concat($sellerCarts);
-        }
-        return view('admin.adminshowsellercart', ['carts' => $carts, 'products' => $products,
-        'sellers'=>$sellers]);
+        return view('admin.adminshowsellercart', [
+            'carts'    => $carts,
+            'products' => $products,
+            'sellers'  => $sellers,
+        ]);
     }
 
     public function ShowUsersOrders() {
         $allcategories = Category::all();
         $allsecondcategories = SecondCategory::all();
         $products = Product::all();
-        if(auth()->user()){
+        $cartcount = 0;
+        if (auth()->check()) {
             $user_id = auth()->user()->id;
-            $usercart = Cart::where('user_id', $user_id)->get();
-            $cartcount  = $usercart->sum(function($item) {
-                return $item->quantity;
-            });
+            $cartcount = (int) Cart::where('user_id', $user_id)->sum('quantity');
         }
 
         $user_id = auth()->user()->id;
-        $userorders = Order::where('user_id', $user_id)->paginate(10);
-        $orderps=collect();
-        $orderds=collect();
-        foreach ($userorders as $order) {
-            $orderparts = OrderPart::with('seller')->where('order_id', $order->id)->get();
-            $orderps = $orderps->merge($orderparts);
-            foreach ($orderparts as $orderpart) {
-                $orderdetails = OrderDetail::where('orderpart_id', $orderpart->id)->get();
-                $orderds = $orderds->merge($orderdetails);
-            }
-        }
+        $userorders = Order::where('user_id', $user_id)->latest()->paginate(10);
+        $orderIds = $userorders->pluck('id');
+        $orderps = OrderPart::with('seller')->whereIn('order_id', $orderIds)->get();
+        $orderds = OrderDetail::with('product')->whereIn('orderpart_id', $orderps->pluck('id'))->get();
 
-        return view('orders',[ 'userorders'=>$userorders,
-        'allcategories'=>$allcategories, 'allsecondcategories'=>$allsecondcategories,
-        'products'=>$products, 'cartcount'=>$cartcount,
-        'orderps'=>$orderps, 'orderds'=>$orderds,]);
+        return view('orders', [
+            'userorders'          => $userorders,
+            'allcategories'       => $allcategories,
+            'allsecondcategories' => $allsecondcategories,
+            'products'            => $products,
+            'cartcount'           => $cartcount,
+            'orderps'             => $orderps,
+            'orderds'             => $orderds,
+        ]);
     }
 
     public function ConfirmFinishedOrders($orderid) {
-
         $order = Order::find($orderid);
-        //change orderpart status
-        $order->status = '3';
-        $order->save();
-
-        //change orderpart status
-        $allorderparts = OrderPart::all();
-        $orderparts = OrderPart::where('order_id', $orderid)->get();
-        foreach ($allorderparts as $item) {
-            if($orderid == $item->order_id) {
-                foreach ($orderparts as $v) {
-                    $v->status = '3';
-                    $v->save();
-                }
-            }
+        if ($order) {
+            $order->status = '3';
+            $order->save();
+            OrderPart::where('order_id', $orderid)->update(['status' => '3']);
+            try {
+                broadcast(new \App\Modules\Orders\Events\OrderStatusUpdatedRealtimeEvent($order, '3'));
+            } catch (\Throwable $e) {}
         }
         return redirect('/showuserorders');
     }

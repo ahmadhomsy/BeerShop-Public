@@ -1,34 +1,50 @@
 import 'bootstrap';
 
 /**
- * We'll load the axios HTTP library which allows us to easily issue requests
- * to our Laravel back-end. This library automatically handles sending the
- * CSRF token as a header based on the value of the "XSRF" token cookie.
+ * Axios HTTP library setup
  */
-
 import axios from 'axios';
 window.axios = axios;
-
 window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 
+const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+if (csrfToken) {
+    window.axios.defaults.headers.common['X-CSRF-TOKEN'] = csrfToken;
+}
+
 /**
- * Echo exposes an expressive API for subscribing to channels and listening
- * for events that are broadcast by Laravel. Echo and event broadcasting
- * allows your team to easily build robust real-time web applications.
+ * Laravel Echo setup for self-hosted Soketi WebSockets
  */
+import Echo from 'laravel-echo';
+import Pusher from 'pusher-js';
+window.Pusher = Pusher;
 
-// import Echo from 'laravel-echo';
+// Dynamically determine host from current browser location (supports localhost, 127.0.0.1, or remote IP)
+const pusherKey = import.meta.env.VITE_PUSHER_APP_KEY || 'beershop_app_key';
+const pusherCluster = import.meta.env.VITE_PUSHER_APP_CLUSTER || 'mt1';
+const wsHost = (typeof window !== 'undefined' && window.location.hostname) ? window.location.hostname : 'localhost';
+const wsPort = parseInt(import.meta.env.VITE_PUSHER_PORT || '6001', 10);
+const isHttps = (typeof window !== 'undefined') && (window.location.protocol === 'https:');
 
-// import Pusher from 'pusher-js';
-// window.Pusher = Pusher;
+window.Echo = new Echo({
+    broadcaster: 'pusher',
+    key: pusherKey,
+    cluster: pusherCluster,
+    wsHost: wsHost,
+    wsPort: wsPort,
+    wssPort: wsPort,
+    forceTLS: isHttps,
+    disableStats: true,
+    enabledTransports: ['ws', 'wss'],
+    authEndpoint: '/broadcasting/auth',
+    auth: {
+        headers: {
+            'X-CSRF-TOKEN': csrfToken || '',
+        },
+    },
+});
 
-// window.Echo = new Echo({
-//     broadcaster: 'pusher',
-//     key: import.meta.env.VITE_PUSHER_APP_KEY,
-//     cluster: import.meta.env.VITE_PUSHER_APP_CLUSTER ?? 'mt1',
-//     wsHost: import.meta.env.VITE_PUSHER_HOST ?? `ws-${import.meta.env.VITE_PUSHER_APP_CLUSTER}.pusher.com`,
-//     wsPort: import.meta.env.VITE_PUSHER_PORT ?? 80,
-//     wssPort: import.meta.env.VITE_PUSHER_PORT ?? 443,
-//     forceTLS: (import.meta.env.VITE_PUSHER_SCHEME ?? 'https') === 'https',
-//     enabledTransports: ['ws', 'wss'],
-// });
+if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('echo:ready', { detail: window.Echo }));
+    console.log('[WebSockets] Laravel Echo successfully initialized for ' + (isHttps ? 'wss' : 'ws') + '://' + wsHost + ':' + wsPort + ' (cluster: ' + pusherCluster + ')');
+}
