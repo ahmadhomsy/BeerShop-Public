@@ -98,8 +98,8 @@ def main():
     log("Step 3: Dispatching 2 new orders to RabbitMQ while worker is OFFLINE...", "INFO")
     tinker_script = (
         "$uid = App\\Models\\User::first()->id; "
-        "$o1 = App\\Models\\Order::create(['user_id' => $uid, 'name' => 'Worker Stop Test 1', 'email' => 'workerstop1@example.com', 'address' => 'Addr 1', 'phone' => '111', 'total' => 50.0, 'status' => '0', 'note' => '']); "
-        "$o2 = App\\Models\\Order::create(['user_id' => $uid, 'name' => 'Worker Stop Test 2', 'email' => 'workerstop2@example.com', 'address' => 'Addr 2', 'phone' => '222', 'total' => 75.0, 'status' => '0', 'note' => '']); "
+        "$o1 = App\\Models\\Order::create(['user_id' => $uid, 'name' => 'Worker Stop Test 1', 'email' => 'supersonic.alpha.aurora@gmail.com', 'address' => 'Addr 1', 'phone' => '111', 'total' => 50.0, 'status' => '0', 'note' => '']); "
+        "$o2 = App\\Models\\Order::create(['user_id' => $uid, 'name' => 'Worker Stop Test 2', 'email' => 'supersonic.alpha.aurora@gmail.com', 'address' => 'Addr 2', 'phone' => '222', 'total' => 75.0, 'status' => '0', 'note' => '']); "
         "App\\Jobs\\SendOrderConfirmationEmailJob::dispatch($o1)->onQueue('order_emails'); "
         "App\\Jobs\\SendOrderConfirmationEmailJob::dispatch($o2)->onQueue('order_emails'); "
         "echo 'DISPATCHED:' . $o1->id . ',' . $o2->id;"

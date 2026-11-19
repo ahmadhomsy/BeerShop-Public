@@ -65,6 +65,135 @@ flowchart TD
 
 ---
 
+### 2.1 أين تجد ملف الإعدادات والملفات المتعلقة بكل جزء من أجزاء المتطلب الرابع؟
+
+تم تقسيم المتطلب الرابع هندسياً إلى مكونات متكاملة تغطي المعالجة غير المتزامنة، وضمان عدم ضياع الرسائل، والبث اللحظي عبر الـ WebSockets. إليك خريطة الملفات الكاملة والشرح التفصيلي لكل جزء:
+
+#### 1. شجرة الملفات والمجلدات الشاملة (Full Directory Structure):
+```
+beershop/
+├── config/
+│   ├── queue.php            <-- إعدادات اتصال طابور RabbitMQ، وخاصية Durability، والـ DLQ، وفئة Publisher Confirms
+│   ├── broadcasting.php     <-- إعدادات اتصال WebSockets مع خادم Soketi المحلي
+│   ├── mail.php             <-- إعدادات خوادم البريد (Gmail SMTP الحقيقي + Mailpit المحلي)
+│   ├── cache.php            <-- إعدادات الـ Cache والقفل الذري لمنع التكرار (Atomic Concurrency Locks)
+│   └── app.php              <-- تسجيل مزودات الخدمة (BroadcastServiceProvider)
+├── app/
+│   ├── Jobs/
+│   │   └── SendOrderConfirmationEmailJob.php  <-- كلاس معالجة وإرسال البريد في الخلفية، وفحص Deduplication، والـ DLQ
+│   ├── Mail/
+│   │   └── OrderConfirmationMail.php          <-- كلاس توليد وتنسيق رسالة البريد الإلكتروني
+│   ├── Models/
+│   │   ├── Order.php                          <-- نموذج الطلب متضمناً حقل confirmation_email_sent_at
+│   │   └── OutboxMessage.php                  <-- نموذج جدول صندوق الصادر لحفظ الأحداث عند انهيار الوسيط
+│   ├── Services/
+│   │   └── Queue/
+│   │       └── RabbitMQConfirmedQueue.php     <-- كلاس الطابور المخصص لتفعيل تأكيد النشر المتزامن (Publisher Confirms)
+│   ├── Modules/Orders/
+│   │   ├── Services/
+│   │   │   └── OrderService.php               <-- خدمة إنشاء الطلب وحفظ سجل Outbox وإطلاق مهام الطابور والبث
+│   │   └── Events/
+│   │       ├── OrderCreatedRealtimeEvent.php      <-- حدث إشعار لوحة المسؤول والتاجر لحظياً بطلب جديد
+│   │       └── OrderStatusUpdatedRealtimeEvent.php<-- حدث إشعار الزبون والتاجر والمسؤول بتغير حالة الطلب
+│   └── Console/Commands/
+│       └── RelayOutboxMessagesCommand.php     <-- أمر كونسول ترحيل رسائل الصندوق الصادر المعلقة (php artisan outbox:relay)
+├── database/migrations/
+│   ├── 2026_11_18_220000_create_outbox_messages_table.php                  <-- هجرة جدول رسائل الصندوق الصادر
+│   └── 2026_11_18_220100_add_confirmation_email_sent_at_to_orders_table.php<-- هجرة عمود منع تكرار الإرسال
+├── routes/
+│   ├── channels.php         <-- التحقق الأمني من صلاحية وهوية المشترك في قنوات البث المشفرة (Admin, Seller, Order)
+│   └── web.php              <-- مسارات تأكيد الطلبات وعرض الشاشات
+├── resources/
+│   ├── js/
+│   │   ├── bootstrap.js                 <-- إعداد عميل Laravel Echo مع خادم Soketi WebSockets
+│   │   ├── admin_orders_realtime.js     <-- كود الاستماع والتحديث اللحظي لعدادات لوحة المسؤول (/showdash)
+│   │   ├── admin_mainorders_realtime.js <-- كود الاستماع وتحديث جدول طلبات المسؤول والأزرار (/mainorders)
+│   │   ├── seller_orders_realtime.js    <-- كود الاستماع وتحديث جدول التاجر وإعادة الترتيب (/showorders)
+│   │   └── customer_order_realtime.js   <-- كود الاستماع وتحديث بطاقة طلب الزبون وشارات الحالة (/orders)
+│   └── views/
+│       ├── dashboard/showdash.blade.php         <-- واجهة لوحة تحكم الإدارة
+│       ├── orders/mainorders.blade.php          <-- واجهة جدول الطلبات الرئيسي للإدارة
+│       ├── orders/showorders.blade.php          <-- واجهة طلبات التاجر
+│       ├── orders/orders.blade.php              <-- واجهة تتبع طلبات الزبون
+│       └── emails/order_confirmation.blade.php  <-- قالب HTML المنسق لرسالة بريد تأكيد الطلب
+├── docker-compose.yml       <-- تعريف الحاويات (rabbitmq, soketi, mailpit, order_queue_worker, app, webserver)
+└── tests/Proof/             <-- أدلة الإثبات والاختبارات التلقائية الشاملة
+    ├── test_publisher_confirms.php              <-- إثبات تفعيل Publisher Confirms واستلام ACK المتزامن
+    ├── test_outbox_confirms_deduplication.php   <-- إثبات منع التكرار (Deduplication) وترحيل الـ Outbox
+    ├── test_rabbitmq_outage_simulation.py       <-- محاكاة انهيار وسيط RabbitMQ بالكامل وترحيل الرسائل بعد عودته
+    ├── test_simultaneous_mail_delivery.php      <-- إثبات الإرسال المتزامن إلى Gmail SMTP و Mailpit معاً
+    ├── test_queue_durability_proof.py           <-- إثبات بقاء الرسائل في RabbitMQ عند إيقاف العامل
+    ├── test_dlq_proof.py                        <-- إثبات عزل الرسائل التالفة في طابور order_emails_dlq
+    ├── test_live_websocket_delivery.py          <-- إثبات اتصال واستلام أحداث WebSockets الحية
+    ├── test_admin_receives_status_updates.py    <-- إثبات تحديث واجهة المسؤول لحظياً
+    ├── test_seller_receives_status_updates.py   <-- إثبات تحديث واجهة التاجر لحظياً
+    └── test_mainorders_realtime_seller_confirm.py<-- إثبات ظهور زر driver-confirm وتحديث /mainorders فورياً
+```
+
+---
+
+#### 2. الشرح التفصيلي المصنف حسب أجزاء وميزات المتطلب:
+
+* **أ) إعدادات خادم RabbitMQ وتأكيد النشر (Publisher Confirms):**
+  * **ملف الإعدادات:** `config/queue.php` و `.env` (متغيرات `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`).
+  * **فئة الطابور المخصصة:** `app/Services/Queue/RabbitMQConfirmedQueue.php` (تضع القناة في نمط `confirm_select()` وتنتظر تأكيد الوسيط `wait_for_pending_acks`).
+  * **واجهة الفحص:** لوحة RabbitMQ Management عبر `http://localhost:15672` (المستخدم: `beershop_rabbit` / كلمة المرور: `rabbit_password`).
+  * **ملف الاختبار:** `tests/Proof/test_publisher_confirms.php` و `tests/Proof/test_queue_durability_proof.py`.
+
+* **ب) عامل الطابور والإرسال المتزامن للبريد (Dual Delivery: Gmail SMTP + Mailpit):**
+  * **ملف الإعدادات:** `config/mail.php` و `.env` و `docker-compose.yml` (حاوية `order_queue_worker`).
+  * **وظيفة البريد:** `app/Jobs/SendOrderConfirmationEmailJob.php` (تنفذ الإرسال لـ Gmail الحقيقي ولـ Mailpit المحلي معاً).
+  * **قالب البريد:** `app/Mail/OrderConfirmationMail.php` و `resources/views/emails/order_confirmation.blade.php`.
+  * **واجهة الفحص:** واجهة Mailpit عبر `http://localhost:8025` وصندوق وارد Gmail الحقيقي.
+  * **ملف الاختبار:** `tests/Proof/test_simultaneous_mail_delivery.php`.
+
+* **ج) طابور الرسائل الميتة (Dead Letter Queue - DLQ):**
+  * **ملف الإعدادات:** `config/queue.php` (ضمن مصفوفة `arguments` التي تربط الطابور بـ `order_emails_dlx` و `order_emails_dlq`).
+  * **منطق المعالجة عند الفشل:** دالة `failed(?Throwable $exception)` في `app/Jobs/SendOrderConfirmationEmailJob.php`.
+  * **واجهة الفحص:** ظهور طابور `order_emails_dlq` في لوحة RabbitMQ واستقراره عند حدوث خطأ دائم.
+  * **ملف الاختبار:** `tests/Proof/test_dlq_proof.py`.
+
+* **د) منع تكرار إرسال الرسائل والقفل الذري (Idempotent Consumer & Deduplication):**
+  * **ملف الهجرة:** `database/migrations/2026_11_18_220100_add_confirmation_email_sent_at_to_orders_table.php`.
+  * **النموذج:** `app/Models/Order.php` (حقل `confirmation_email_sent_at`).
+  * **منطق المنع والقفل:** في دالة `handle()` داخل `app/Jobs/SendOrderConfirmationEmailJob.php` عبر فحص الحقل واستخدام `Cache::lock`.
+  * **ملف الاختبار:** `tests/Proof/test_outbox_confirms_deduplication.php`.
+
+* **هـ) نمط صندوق الصادر لضمان عدم ضياع الرسائل (Transactional Outbox Pattern):**
+  * **ملف الهجرة:** `database/migrations/2026_11_18_220000_create_outbox_messages_table.php`.
+  * **النموذج:** `app/Models/OutboxMessage.php`.
+  * **منطق الحفظ في الخدمة:** `app/Modules/Orders/Services/OrderService.php` (حفظ الحدث بحالة `pending` قبل النشر).
+  * **أمر الترحيل:** `app/Console/Commands/RelayOutboxMessagesCommand.php` (`php artisan outbox:relay`).
+  * **ملف الاختبار:** `tests/Proof/test_rabbitmq_outage_simulation.py`.
+
+* **و) خادم WebSockets والتصديق الأمني (Soketi Real-Time Broadcasting):**
+  * **ملف الإعدادات:** `config/broadcasting.php` و `.env` و `docker-compose.yml` (حاوية `soketi`).
+  * **أحداث البث:** `app/Modules/Orders/Events/OrderCreatedRealtimeEvent.php` و `OrderStatusUpdatedRealtimeEvent.php`.
+  * **التحقق والصلاحيات:** `routes/channels.php`.
+  * **ملف الاختبار:** `tests/Feature/BroadcastingAuthSecurityTest.php` و `tests/Proof/test_live_websocket_delivery.py`.
+
+* **ز) واجهات المستخدم والتحديث اللحظي (Echo / Blade Frontend):**
+  * **ملف الربط للعميل:** `resources/js/bootstrap.js` (إعداد `window.Echo` مع منفذ Soketi `6001`).
+  * **ملفات جافاسكربت الواجهات:** مجلد `resources/js/` (`admin_orders_realtime.js`, `admin_mainorders_realtime.js`, `seller_orders_realtime.js`, `customer_order_realtime.js`).
+  * **ملفات القوالب:** مجلد `resources/views/` (`dashboard/showdash.blade.php`, `orders/mainorders.blade.php`, `orders/showorders.blade.php`, `orders/orders.blade.php`).
+  * **ملف الاختبار:** `tests/Proof/test_admin_receives_status_updates.py` و `test_seller_receives_status_updates.py` و `test_mainorders_realtime_seller_confirm.py`.
+
+---
+
+#### 3. جدول الملخص المرجعي السريع:
+
+| الجزء / الميزة | ملف الإعدادات (Configuration) | الملفات البرمجية المسؤولة (Source Code) | واجهة الفحص / أمر التشغيل | ملفات الاختبار والإثبات (Test Proofs) |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. طابور RabbitMQ وتأكيد النشر (Publisher Confirms)** | `config/queue.php`<br>`.env`<br>`docker-compose.yml` | `app/Services/Queue/RabbitMQConfirmedQueue.php`<br>`app/Modules/Orders/Services/OrderService.php` | لوحة RabbitMQ:<br>`http://localhost:15672` | `tests/Proof/test_publisher_confirms.php`<br>`tests/Proof/test_queue_durability_proof.py` |
+| **2. عامل الطابور والإرسال المزدوج (Gmail SMTP + Mailpit)** | `config/mail.php`<br>`.env`<br>`docker-compose.yml` | `app/Jobs/SendOrderConfirmationEmailJob.php`<br>`app/Mail/OrderConfirmationMail.php`<br>`resources/views/emails/order_confirmation.blade.php` | واجهة Mailpit:<br>`http://localhost:8025`<br>وصندوق Gmail | `tests/Proof/test_simultaneous_mail_delivery.php` |
+| **3. طابور الرسائل الميتة (Dead Letter Queue - DLQ)** | `config/queue.php`<br>(إعدادات DLX/DLQ) | دالة `failed()` في:<br>`app/Jobs/SendOrderConfirmationEmailJob.php` | طابور `order_emails_dlq` في لوحة RabbitMQ | `tests/Proof/test_dlq_proof.py` |
+| **4. منع تكرار الإرسال والقفل الذري (Deduplication & Lock)** | `config/cache.php` | `app/Jobs/SendOrderConfirmationEmailJob.php`<br>`app/Models/Order.php`<br>`database/migrations/2026_11_18_220100_add_confirmation_email_sent_at_to_orders_table.php` | فحص حقل:<br>`orders.confirmation_email_sent_at` | `tests/Proof/test_outbox_confirms_deduplication.php` |
+| **5. نمط صندوق الصادر الموزع (Transactional Outbox)** | `config/queue.php` | `app/Models/OutboxMessage.php`<br>`app/Modules/Orders/Services/OrderService.php`<br>`app/Console/Commands/RelayOutboxMessagesCommand.php`<br>`database/migrations/2026_11_18_220000_create_outbox_messages_table.php` | أمر الترحيل:<br>`php artisan outbox:relay` | `tests/Proof/test_rabbitmq_outage_simulation.py` |
+| **6. خادم الـ WebSockets والتصديق الأمني (Soketi Server)** | `config/broadcasting.php`<br>`.env`<br>`docker-compose.yml` | `routes/channels.php`<br>`app/Modules/Orders/Events/OrderCreatedRealtimeEvent.php`<br>`app/Modules/Orders/Events/OrderStatusUpdatedRealtimeEvent.php` | منفذ السيرفر:<br>`ws://localhost:6001` | `tests/Feature/BroadcastingAuthSecurityTest.php`<br>`tests/Proof/test_live_websocket_delivery.py` |
+| **7. شاشات المستخدم والتحديث اللحظي (Echo / Frontend UI)** | `resources/js/bootstrap.js`<br>`vite.config.js` | لوحة الإدارة: `resources/views/dashboard/showdash.blade.php`<br>طلبات الإدارة: `resources/views/orders/mainorders.blade.php`<br>طلبات التاجر: `resources/views/orders/showorders.blade.php`<br>تتبع الزبون: `resources/views/orders/orders.blade.php` | واجهة المتصفح:<br>`http://localhost:8080` | `tests/Proof/test_admin_receives_status_updates.py`<br>`tests/Proof/test_seller_receives_status_updates.py`<br>`tests/Proof/test_mainorders_realtime_seller_confirm.py` |
+
+---
+
 ## 3. تفاصيل التنفيذ البرمجي (Implementation Details)
 
 ### 3.1 معالجة الطوابير غير المتزامنة (RabbitMQ & Jobs)
