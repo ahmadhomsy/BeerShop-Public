@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
 
 class CreateTestPendingOrderCommand extends Command
 {
-    protected $signature = 'order:create-test-pending';
+    protected $signature = 'order:create-test-pending {email?}';
     protected $description = 'Creates a single pending order for testing real-time WebSocket status updates';
 
     public function handle(): int
@@ -21,10 +21,12 @@ class CreateTestPendingOrderCommand extends Command
         $product = Product::first();
         $price = $product ? (float) $product->price : 45.0;
 
+        $targetEmail = $this->argument('email') ?: ($user ? $user->email : 'king.raptor.ready.to.takeoff@gmail.com');
+
         $order = Order::create([
-            'user_id' => $user->id,
+            'user_id' => $user ? $user->id : 1,
             'name'    => 'Realtime Test Order ' . time(),
-            'email'   => $user->email,
+            'email'   => $targetEmail,
             'address' => '123 Live Street',
             'phone'   => '0555112233',
             'total'   => $price,
@@ -48,6 +50,14 @@ class CreateTestPendingOrderCommand extends Command
                 'price'        => $price,
             ]);
         }
+
+        // Dispatch async email via RabbitMQ
+        \App\Jobs\SendOrderConfirmationEmailJob::dispatch($order)->onQueue('order_emails');
+
+        // Broadcast to Admin Real-time
+        try {
+            broadcast(new \App\Modules\Orders\Events\OrderCreatedRealtimeEvent($order));
+        } catch (\Throwable $e) {}
 
         $this->line("ORDER_CREATED:{$order->id}:{$part->id}");
 

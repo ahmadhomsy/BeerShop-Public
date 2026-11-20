@@ -63,11 +63,15 @@ done
 echo "[Entrypoint] MySQL is ready!"
 
 # 6. Run database migrations & seeds (always against primary write host)
-echo "[Entrypoint] Running database migrations..."
-DB_READ_HOST="${DB_HOST:-db_main}" php artisan migrate --force
+if [ "${SKIP_MIGRATIONS}" != "true" ]; then
+    echo "[Entrypoint] Running database migrations..."
+    DB_READ_HOST="${DB_HOST:-db_main}" php artisan migrate --force
 
-echo "[Entrypoint] Running database seeds (idempotent)..."
-DB_READ_HOST="${DB_HOST:-db_main}" php artisan db:seed --force
+    echo "[Entrypoint] Running database seeds (idempotent)..."
+    DB_READ_HOST="${DB_HOST:-db_main}" php artisan db:seed --force
+else
+    echo "[Entrypoint] SKIP_MIGRATIONS is set to true. Skipping database migrations & seeds."
+fi
 
 # 7. Verify MySQL read replica health if configured
 if [ "${DB_READ_HOST}" = "db_replica" ]; then

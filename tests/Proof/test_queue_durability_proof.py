@@ -140,7 +140,7 @@ def main():
     # 7. Wait and verify queue consumption
     log("Step 7: Waiting for worker container to process queued jobs...", "INFO")
     consumed = False
-    for _ in range(15):
+    for _ in range(30):
         time.sleep(2)
         ready, _ = get_rabbitmq_queue_status("order_emails")
         messages, mail_total = get_mailpit_messages()

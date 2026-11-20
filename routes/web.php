@@ -119,3 +119,14 @@ Route::post('/lang/{locale}', function($locale) {
     return redirect()->back();
 })->name('changelang');
 
+Route::get('/cluster/info', function() {
+    return response()->json([
+        'status' => 'healthy',
+        'node' => env('APP_NODE_ID', 'default'),
+        'hostname' => gethostname(),
+        'session_driver' => config('session.driver'),
+        'cache_driver' => config('cache.default'),
+        'timestamp' => microtime(true),
+    ]);
+});
+
