@@ -284,10 +284,13 @@
                 </div>
             </div>
 
-            <div class="beershop-footer-bottom">
+            <div class="beershop-footer-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <p class="mb-0">
                     &copy; {{ date('Y') }} <strong>BeerShop</strong>. {{ session('locale') === 'en' ? 'All Rights Reserved.' : 'جميع الحقوق محفوظة.' }}
                 </p>
+                <div class="badge bg-dark border border-secondary text-light px-3 py-1" style="font-family: monospace; font-size: 0.82rem;" title="Horizontal Cluster Replica Node">
+                    <span class="text-warning">●</span> Node: <strong>{{ env('APP_NODE_ID', gethostname()) }}</strong> | Session: <span class="text-info">{{ config('session.driver') }}</span>
+                </div>
             </div>
         </div>
     </footer>
