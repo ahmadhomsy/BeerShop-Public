@@ -23,10 +23,6 @@ class SecurityHeaders
         $response->headers->set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;");
         $response->headers->remove('X-Powered-By');
 
-        // Scalability & Cluster Identification Headers (Requirement 5)
-        $response->headers->set('X-Backend-Node', env('APP_NODE_ID', gethostname()));
-        $response->headers->set('X-Session-Driver', (string) config('session.driver'));
-
         return $response;
     }
 }

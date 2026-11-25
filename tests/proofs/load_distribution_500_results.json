@@ -1,19 +1,19 @@
 {
-  "timestamp": 1795136487.8942952,
+  "timestamp": 1795624229.7996802,
   "total_requests": 500,
   "concurrency": 10,
-  "total_duration_sec": 10.194166898727417,
+  "total_duration_sec": 11.347957372665405,
   "successful_requests": 500,
   "failed_requests": 0,
   "distribution": {
-    "node-2": 163,
-    "node-3": 174,
-    "node-1": 163
+    "node-1": 184,
+    "node-2": 165,
+    "node-3": 151
   },
   "latency": {
-    "min_ms": 53.484439849853516,
-    "avg_ms": 202.37346982955933,
-    "p95_ms": 918.2949066162109,
-    "max_ms": 2176.260471343994
+    "min_ms": 60.46295166015625,
+    "avg_ms": 225.6586456298828,
+    "p95_ms": 1109.2934608459473,
+    "max_ms": 1550.3759384155273
   }
 }
