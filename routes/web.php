@@ -7,6 +7,9 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ProductController;
 use illuminate\Support\Facades\Auth;
 use \App\Models\Product;
+use Prometheus\RenderTextFormat;
+use App\Http\Controllers\MetricsController;
+use Illuminate\Support\Facades\Log;
 
 /*
 |--------------------------------------------------------------------------
@@ -20,7 +23,50 @@ use \App\Models\Product;
 */
 
 Auth::routes();
+// Route::get('/metrics', function () {
 
+//     $renderer = new RenderTextFormat();
+
+//     return response(
+//         $renderer->render(
+//             app(\App\Services\MetricsService::class)
+//                 ->registry()
+//                 ->getMetricFamilySamples()
+//         )
+//     )->header(
+//         'Content-Type',
+//         RenderTextFormat::MIME_TYPE
+//     );
+// });
+Route::get('/test-error', function () {
+    throw new Exception('Test Error');
+});
+
+Route::get('/test-log', function () {
+
+    Log::channel('json')->info(
+        'order created',
+        [
+            'order_id' => 123,
+            'user_id'  => 4
+        ]
+    );
+
+    return 'logged';
+});
+
+Route::get('/metrics', [MetricsController::class,'index']);
+
+Route::get('/test-correlation', function (
+    Illuminate\Http\Request $request
+) {
+
+    return response()->json([
+        'id' => $request->attributes
+                    ->get('correlation_id')
+    ]);
+
+});
 
 ///////////for all section
 Route::get('/', [MainController::class, 'ShowMain']);

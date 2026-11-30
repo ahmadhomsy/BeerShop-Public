@@ -4,7 +4,8 @@ use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
 use Monolog\Processor\PsrLogMessageProcessor;
-
+use Monolog\Formatter\JsonFormatter;
+  
 return [
 
     /*
@@ -52,6 +53,14 @@ return [
     */
 
     'channels' => [
+        'json' => [
+    'driver' => 'daily',
+    'path' => storage_path('logs/json.log'),
+    'level' => 'debug',
+    'days' => 14,
+    'formatter' => Monolog\Formatter\JsonFormatter::class,
+],
+
         'stack' => [
             'driver' => 'stack',
             'channels' => ['single'],

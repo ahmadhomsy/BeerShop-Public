@@ -12,7 +12,7 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
-
+use App\Services\MetricsService;
 class Handler extends ExceptionHandler
 {
     /**
@@ -25,14 +25,27 @@ class Handler extends ExceptionHandler
         'password',
         'password_confirmation',
     ];
-
     /**
      * Register the exception handling callbacks for the application.
      */
     public function register(): void
     {
-        $this->reportable(function (Throwable $e) {
-            //
+           $this->reportable(function (\Throwable $e) {
+
+        try {
+
+            $counter = app(MetricsService::class)
+                ->registry()
+                ->getOrRegisterCounter(
+                    'beershop',
+                    'errors_total',
+                    'Total Errors'
+                );
+
+            $counter->inc();
+
+        } catch (\Throwable $ignored) {
+        }
         });
 
         // 401 Unauthorized

@@ -66,6 +66,13 @@ class OrderService implements OrderCatalogInterface
      */
     public function create(User $user, array $data, ?string $idempotencyKey = null): Order
     {
+          Log::channel('json')->info(
+        'test log',
+        [
+            'user_id' => auth()->id(),
+            'source' => 'testing'
+        ]
+    );
         $items = $data['items'];
         $productIds = collect($items)->pluck('product_id')->all();
         $products = $this->productCatalog->getProductsByIds($productIds);
@@ -341,7 +348,14 @@ class OrderService implements OrderCatalogInterface
                     ]);
 
                     event(new OrderCreatedEvent($createdOrder));
-
+                    Log::channel('json')->info(
+    'Order Created',
+    [
+        'order_id' => $createdOrder->id,
+        'user_id' => auth()->id(),
+        'correlation_id'=> app('correlation_id')
+    ]
+);
                     return $createdOrder->load(['orderParts.orderDetails.product']);
                 });
             } catch (\Throwable $txException) {
@@ -408,11 +422,21 @@ class OrderService implements OrderCatalogInterface
 
                 // Asynchronous RabbitMQ email dispatch with Publisher Confirms
                 try {
-                    \App\Jobs\SendOrderConfirmationEmailJob::dispatch($order, $outboxMessage->id)->onQueue('order_emails');
+                    Log::channel('json')->info(
+    'Worker Started',
+    [
+        'user_id' => auth()->id(),
+        'correlation_id'
+            => app('correlation_id')
+    ]
+);
+                    \App\Jobs\SendOrderConfirmationEmailJob::dispatch($order, $outboxMessage->id,app('correlation-id'))->onQueue('order_emails');
                     $outboxMessage->update([
                         'status'       => \App\Models\OutboxMessage::STATUS_PUBLISHED,
                         'published_at' => now(),
+                        
                     ]);
+                    
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::error('RabbitMQ broker unavailable. Message preserved in Outbox: ' . $e->getMessage());
                     $outboxMessage->update([
@@ -426,7 +450,15 @@ class OrderService implements OrderCatalogInterface
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::error('Failed to broadcast OrderCreatedRealtimeEvent: ' . $e->getMessage());
                 }
-
+                Log::channel('json')->info(
+    'Order Created',
+    [
+        'order_id' => $order->id,
+        'user_id' => auth()->id(),
+        'correlation_id'
+            => app('correlation_id')
+    ]
+);
                 return $order;
             }
 
@@ -476,6 +508,7 @@ class OrderService implements OrderCatalogInterface
                 }
             }
         }
+        
     }
 
     /**

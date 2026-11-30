@@ -23,6 +23,8 @@ class Kernel extends HttpKernel
         \Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class,
         \App\Http\Middleware\SetLocale::class,
         \App\Http\Middleware\ClusterNodeHeaders::class,
+        \App\Http\Middleware\CorrelationIdMiddleware::class,
+        \App\Http\Middleware\PrometheusMetricsMiddleware::class,
     ];
 
     /**

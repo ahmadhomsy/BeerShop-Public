@@ -21,6 +21,7 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
 
     public Order $order;
     public ?int $outboxId = null;
+    public string $correlationId ;
 
     /**
      * The number of times the job may be attempted.
@@ -46,18 +47,27 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
     /**
      * Create a new job instance.
      */
-    public function __construct(Order $order, ?int $outboxId = null)
+    public function __construct(Order $order, ?int $outboxId = null, string $correlationId)
     {
         $this->order = $order;
         $this->outboxId = $outboxId;
         $this->onQueue('order_emails');
+        $this->correlationId=$correlationId;
+        Log::info('Job Created',['correlation_id'=>$correlationId]);
     }
-
     /**
      * Execute the job with Idempotency and Deduplication safeguards.
      */
     public function handle(): void
     {
+        Log::info('Job Started',[
+            'correlation_id'=>$this->correlationId
+        ]);
+        Log::withContext([
+        'correlation_id' => $this->correlationId,
+        'order_id'       => $this->order->id,
+        'job'            => self::class,
+        ]);
         Log::info("Processing confirmation email for Order #{$this->order->id} (Attempt {$this->attempts()})");
 
         // Fresh instance with relationships

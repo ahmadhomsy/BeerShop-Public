@@ -1,0 +1,12 @@
+groups:
+  - name: beershop
+
+    rules:
+
+      - alert: HighErrorRate
+        expr: increase(beershop_errors_total[1m]) > 0
+        for: 1m
+
+      - alert: WebsiteDown
+        expr: up{job="laravel"} == 0
+        for: 30s

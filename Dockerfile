@@ -21,6 +21,11 @@ RUN pecl install protobuf \
     && MAKEFLAGS="-j2" pecl install grpc \
     && docker-php-ext-enable protobuf grpc
 
+
+# Install Redis extension
+RUN pecl install redis \
+    && docker-php-ext-enable redis
+
 # Install PHP extensions
 RUN docker-php-ext-install pdo pdo_mysql pdo_pgsql mbstring exif pcntl bcmath gd zip sockets \
     && echo "memory_limit = 512M" > /usr/local/etc/php/conf.d/memory-limit.ini
